@@ -1,5 +1,3 @@
-# Kora — Controle Financeiro
-
 ![Mockup principal do Kora](./assets/kora-mockup.png)
 
 **Kora** é um aplicativo web mobile-first de controle financeiro pessoal focado em simplicidade, velocidade e privacidade. Acompanhe suas contas mensais como uma lista de tarefas, organize gastos por data de vencimento e visualize sua evolução financeira mês a mês — tudo salvo **100% localmente no dispositivo**, sem depender de servidores externos.
