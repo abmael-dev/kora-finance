@@ -109,6 +109,15 @@ body {
   }
 }
 
+@keyframes toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -143,6 +152,11 @@ body {
 
 .animate-toast-in {
   animation: toast-in 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-toast-progress {
+  transform-origin: left center;
+  animation: toast-progress 4.5s linear forwards;
 }
 
 .animate-fade-in {

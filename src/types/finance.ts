@@ -15,7 +15,7 @@ export type CategoryIconName =
   | 'utensils'
   | 'car'
   | 'heart-pulse'
-  | 'sparkles'
+  | 'ticket'
   | 'graduation-cap'
   | 'credit-card'
   | 'zap'

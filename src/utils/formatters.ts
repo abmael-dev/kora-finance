@@ -2,11 +2,49 @@ import type { CurrencyCode, Expense, MonthKey } from '../types/finance'
 
 const CURRENCY_CONFIG: Record<
   CurrencyCode,
-  { locale: string; currency: string; symbol: string }
+  { locale: string; currency: string; symbol: string; thousands: string; decimal: string }
 > = {
-  BRL: { locale: 'pt-BR', currency: 'BRL', symbol: 'R$' },
-  USD: { locale: 'en-US', currency: 'USD', symbol: '$' },
-  EUR: { locale: 'pt-PT', currency: 'EUR', symbol: '€' },
+  BRL: { locale: 'pt-BR', currency: 'BRL', symbol: 'R$', thousands: '.', decimal: ',' },
+  USD: { locale: 'en-US', currency: 'USD', symbol: '$', thousands: ',', decimal: '.' },
+  EUR: { locale: 'pt-PT', currency: 'EUR', symbol: '€', thousands: '.', decimal: ',' },
+}
+
+export function getCurrencySymbol(currency: CurrencyCode = 'BRL'): string {
+  return CURRENCY_CONFIG[currency].symbol
+}
+
+export function getCurrencyPlaceholder(currency: CurrencyCode = 'BRL'): string {
+  return `0${CURRENCY_CONFIG[currency].decimal}00`
+}
+
+export function formatAmountForInput(value: number, currency: CurrencyCode = 'BRL'): string {
+  if (!Number.isFinite(value) || value <= 0) return ''
+  const { thousands, decimal } = CURRENCY_CONFIG[currency]
+  const fixed = value.toFixed(2)
+  const [intPart, decPart] = fixed.split('.')
+  const groupedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, thousands)
+  return `${groupedInt}${decimal}${decPart}`
+}
+
+export function formatCurrencyInputFromDigits(
+  raw: string,
+  currency: CurrencyCode = 'BRL',
+  maxAmount = 100_000
+): { formatted: string; numericValue: number; capped: boolean } {
+  const digits = raw.replace(/\D/g, '').slice(0, 12)
+  if (!digits) return { formatted: '', numericValue: 0, capped: false }
+  const cents = Number.parseInt(digits, 10)
+  if (!Number.isFinite(cents) || cents <= 0) {
+    return { formatted: '', numericValue: 0, capped: false }
+  }
+  const rawValue = cents / 100
+  const capped = rawValue > maxAmount
+  const numericValue = capped ? maxAmount : rawValue
+  return {
+    formatted: formatAmountForInput(numericValue, currency),
+    numericValue,
+    capped,
+  }
 }
 
 export function formatCurrency(value: number, currency: CurrencyCode = 'BRL'): string {

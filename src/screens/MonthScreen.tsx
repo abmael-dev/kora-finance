@@ -13,7 +13,12 @@ import { CategoryIcon } from '../components/CategoryIcon'
 import { ExpenseItem } from '../components/ExpenseItem'
 import { useFinance } from '../context/FinanceContext'
 import type { Expense, ExpenseStatusFilter } from '../types/finance'
-import { formatCurrency, getMonthLabel, isExpenseOverdue } from '../utils/formatters'
+import {
+  formatCurrency,
+  formatDueDate,
+  getMonthLabel,
+  isExpenseOverdue,
+} from '../utils/formatters'
 
 interface MonthScreenProps {
   onOpenMonthPicker: () => void
@@ -66,7 +71,12 @@ export function MonthScreen({
 
     const totalCount = currentExpenses.length
     const pendingCount = totalCount - paidCount
-    const progress = totalCount > 0 ? Math.round((paidCount / totalCount) * 100) : 0
+    const progress =
+      totalPlanned <= 0
+        ? 0
+        : totalPaid >= totalPlanned
+          ? 100
+          : Math.min(99, Math.round((totalPaid / totalPlanned) * 100))
 
     return {
       totalPlanned,
@@ -89,6 +99,26 @@ export function MonthScreen({
       return true
     })
   }, [currentExpenses, categoryFilter, statusFilter])
+
+  const groupedByDate = useMemo(() => {
+    const map = new Map<string, Expense[]>()
+    for (const exp of filteredExpenses) {
+      const list = map.get(exp.dueDate)
+      if (list) {
+        list.push(exp)
+      } else {
+        map.set(exp.dueDate, [exp])
+      }
+    }
+
+    return Array.from(map.entries())
+      .sort(([dateA], [dateB]) => dateA.localeCompare(dateB))
+      .map(([dueDate, items]) => ({
+        dueDate,
+        label: formatDueDate(dueDate),
+        items,
+      }))
+  }, [filteredExpenses])
 
   const monthNameOnly = getMonthLabel(currentMonth, false)
   const monthFullLabel = getMonthLabel(currentMonth, true)
@@ -324,20 +354,30 @@ export function MonthScreen({
         </div>
       )}
 
-      {/* Checklist */}
-      <div className="space-y-2.5">
-        {filteredExpenses.length > 0 ? (
-          filteredExpenses.map((expense) => (
-            <ExpenseItem
-              key={expense.id}
-              expense={expense}
-              category={categoryMap.get(expense.categoryId)}
-              currency={settings.currency}
-              onTogglePaid={toggleExpensePaid}
-              onEdit={onEditExpense}
-              onDuplicate={duplicateExpense}
-              onDelete={deleteExpense}
-            />
+      {/* Checklist grouped by due date */}
+      <div className="space-y-5">
+        {groupedByDate.length > 0 ? (
+          groupedByDate.map((group) => (
+            <section key={group.dueDate} className="space-y-2.5">
+              <h2 className="px-1 text-xs font-semibold tracking-wide text-zinc-500 dark:text-zinc-400 tabular-nums">
+                {group.label}
+              </h2>
+
+              <div className="space-y-2.5">
+                {group.items.map((expense) => (
+                  <ExpenseItem
+                    key={expense.id}
+                    expense={expense}
+                    category={categoryMap.get(expense.categoryId)}
+                    currency={settings.currency}
+                    onTogglePaid={toggleExpensePaid}
+                    onEdit={onEditExpense}
+                    onDuplicate={duplicateExpense}
+                    onDelete={deleteExpense}
+                  />
+                ))}
+              </div>
+            </section>
           ))
         ) : summary.totalCount === 0 ? (
           /* Empty Month State */

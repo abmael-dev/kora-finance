@@ -1,14 +1,55 @@
-import { Calendar, Repeat, Sparkles, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Calendar, Mic, Receipt, Repeat, Square, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { LIMITS } from '../backend/validators'
 import { useFinance, type ExpenseInput } from '../context/FinanceContext'
 import type { Expense, ExpenseType } from '../types/finance'
 import {
   clampDayToMonth,
-  formatCurrency,
-  parseCurrencyInput,
+  formatAmountForInput,
+  formatCurrencyInputFromDigits,
+  getCurrencyPlaceholder,
+  getCurrencySymbol,
   parseMonthKey,
 } from '../utils/formatters'
 import { CategoryIcon } from './CategoryIcon'
+
+interface SpeechRecognitionEventLike {
+  results: {
+    length: number
+    [index: number]: {
+      isFinal: boolean
+      [index: number]: { transcript: string }
+    }
+  }
+}
+
+interface SpeechRecognitionErrorEventLike {
+  error: string
+}
+
+interface SpeechRecognitionLike {
+  lang: string
+  continuous: boolean
+  interimResults: boolean
+  maxAlternatives: number
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null
+  onend: (() => void) | null
+  start(): void
+  stop(): void
+  abort(): void
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike
+
+function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+  if (typeof window === 'undefined') return null
+  const w = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor
+    webkitSpeechRecognition?: SpeechRecognitionCtor
+  }
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
+}
 
 interface ExpenseFormModalProps {
   open: boolean
@@ -17,28 +58,44 @@ interface ExpenseFormModalProps {
 }
 
 export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormModalProps) {
-  const { currentMonth, categories, settings, addExpense, updateExpense } = useFinance()
+  const {
+    currentMonth,
+    categories,
+    settings,
+    addExpense,
+    updateExpense,
+    parseVoiceExpense,
+    showToast,
+  } = useFinance()
 
   const [name, setName] = useState('')
   const [amountRaw, setAmountRaw] = useState('')
+  const [amountValue, setAmountValue] = useState(0)
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? '')
   const [dueDate, setDueDate] = useState('')
   const [type, setType] = useState<ExpenseType>('variable')
   const [notes, setNotes] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [isListening, setIsListening] = useState(false)
+  const [voicePreview, setVoicePreview] = useState<string | null>(null)
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
+  const latestTranscriptRef = useRef('')
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      recognitionRef.current?.abort()
+      recognitionRef.current = null
+      setIsListening(false)
+      setVoicePreview(null)
+      return
+    }
     setError(null)
+    setVoicePreview(null)
 
     if (editingExpense) {
       setName(editingExpense.name)
-      setAmountRaw(
-        editingExpense.amount.toLocaleString('pt-BR', {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })
-      )
+      setAmountRaw(formatAmountForInput(editingExpense.amount, settings.currency))
+      setAmountValue(editingExpense.amount)
       setCategoryId(editingExpense.categoryId)
       setDueDate(editingExpense.dueDate)
       setType(editingExpense.type)
@@ -48,25 +105,162 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
       const todayDay = new Date().getDate()
       setName('')
       setAmountRaw('')
+      setAmountValue(0)
       setCategoryId(categories[0]?.id ?? '')
       setDueDate(clampDayToMonth(year, month, todayDay))
       setType('variable')
       setNotes('')
     }
-  }, [open, editingExpense, currentMonth, categories])
+  }, [open, editingExpense, currentMonth, categories, settings.currency])
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.abort()
+      recognitionRef.current = null
+    }
+  }, [])
 
   if (!open) return null
 
-  const parsedAmount = parseCurrencyInput(amountRaw)
+  const currencySymbol = getCurrencySymbol(settings.currency)
+  const currencyPlaceholder = getCurrencyPlaceholder(settings.currency)
+
+  const applyVoiceFromBackend = (rawTranscript: string) => {
+    const draft = parseVoiceExpense(rawTranscript)
+    if (!draft) return
+
+    setName(draft.name)
+    if (draft.amount !== null) {
+      setAmountValue(draft.amount)
+      setAmountRaw(formatAmountForInput(draft.amount, settings.currency))
+    }
+    setDueDate(draft.dueDate)
+    setType(draft.type)
+    if (draft.categoryId) {
+      setCategoryId(draft.categoryId)
+    }
+    if (draft.notes !== undefined) {
+      setNotes(draft.notes)
+    }
+    setError(
+      draft.cappedAmount
+        ? `O limite máximo é ${currencySymbol} ${formatAmountForInput(LIMITS.MAX_EXPENSE_AMOUNT, settings.currency)}.`
+        : null
+    )
+    showToast({
+      title: 'Campos preenchidos por áudio',
+      description: draft.name,
+      tone: 'success',
+    })
+  }
+
+  const handleToggleVoice = () => {
+    if (isListening) {
+      recognitionRef.current?.stop()
+      return
+    }
+
+    const SpeechRecognition = getSpeechRecognitionCtor()
+    if (!SpeechRecognition) {
+      setError('Reconhecimento de voz não é suportado neste navegador.')
+      return
+    }
+
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      setError('O microfone exige HTTPS ou localhost neste navegador.')
+      return
+    }
+
+    setError(null)
+    latestTranscriptRef.current = ''
+    setVoicePreview('Ouvindo... fale ex.: "Aluguel 1500 reais dia 5 fixo"')
+
+    try {
+      const recognition = new SpeechRecognition()
+      recognition.lang = 'pt-BR'
+      recognition.continuous = false
+      recognition.interimResults = true
+      recognition.maxAlternatives = 1
+
+      recognition.onresult = (event) => {
+        let combined = ''
+        for (let i = 0; i < event.results.length; i++) {
+          combined += event.results[i][0]?.transcript ?? ''
+        }
+        const trimmed = combined.trim()
+        latestTranscriptRef.current = trimmed
+        if (trimmed) {
+          setVoicePreview(`"${trimmed}"`)
+        }
+      }
+
+      recognition.onerror = (event) => {
+        setIsListening(false)
+        setVoicePreview(null)
+        recognitionRef.current = null
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          setError('Permissão do microfone negada no navegador.')
+        } else if (event.error === 'no-speech') {
+          setError('Nenhuma fala detectada. Tente novamente.')
+        } else if (event.error !== 'aborted') {
+          setError('Não foi possível capturar o áudio. Tente novamente.')
+        }
+      }
+
+      recognition.onend = () => {
+        setIsListening(false)
+        recognitionRef.current = null
+        const spoken = latestTranscriptRef.current.trim()
+        setVoicePreview(null)
+        if (spoken) {
+          applyVoiceFromBackend(spoken)
+        }
+      }
+
+      recognitionRef.current = recognition
+      setIsListening(true)
+      recognition.start()
+    } catch {
+      setIsListening(false)
+      setVoicePreview(null)
+      setError('Não foi possível iniciar o microfone.')
+    }
+  }
+
+  const handleAmountChange = (raw: string) => {
+    const { formatted, numericValue, capped } = formatCurrencyInputFromDigits(
+      raw,
+      settings.currency,
+      LIMITS.MAX_EXPENSE_AMOUNT
+    )
+    setAmountRaw(formatted)
+    setAmountValue(numericValue)
+    setError(
+      capped
+        ? `O limite máximo é ${currencySymbol} ${formatAmountForInput(LIMITS.MAX_EXPENSE_AMOUNT, settings.currency)}.`
+        : null
+    )
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!name.trim()) {
+    const trimmedName = name.trim()
+    if (!trimmedName) {
       setError('Digite o nome do gasto.')
       return
     }
-    if (parsedAmount <= 0) {
+    if (trimmedName.length > LIMITS.MAX_EXPENSE_NAME_LENGTH) {
+      setError(`O nome pode ter no máximo ${LIMITS.MAX_EXPENSE_NAME_LENGTH} caracteres.`)
+      return
+    }
+    if (amountValue <= 0) {
       setError('Informe um valor maior que zero.')
+      return
+    }
+    if (amountValue > LIMITS.MAX_EXPENSE_AMOUNT) {
+      setError(
+        `O valor máximo permitido é ${currencySymbol} ${formatAmountForInput(LIMITS.MAX_EXPENSE_AMOUNT, settings.currency)}.`
+      )
       return
     }
     if (!dueDate) {
@@ -75,12 +269,12 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
     }
 
     const payload: ExpenseInput = {
-      name: name.trim(),
-      amount: Number(parsedAmount.toFixed(2)),
+      name: trimmedName,
+      amount: Number(amountValue.toFixed(2)),
       categoryId: categoryId || categories[0]?.id || '',
       dueDate,
       type,
-      notes: notes.trim() || undefined,
+      notes: notes.trim().slice(0, LIMITS.MAX_EXPENSE_NOTES_LENGTH) || undefined,
     }
 
     if (editingExpense) {
@@ -129,22 +323,54 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Name */}
+          {/* Name + Voice trigger */}
           <div>
-            <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-              Nome do gasto
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value)
-                setError(null)
-              }}
-              placeholder="Ex.: Aluguel, Supermercado, Internet..."
-              autoFocus
-              className="w-full h-12 rounded-2xl bg-[#f7f8fa] dark:bg-[#27272a] border border-black/10 dark:border-white/10 px-4 text-sm text-[#09090b] dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-[#09090b] dark:focus:border-[#cfff04] transition-colors"
-            />
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                Nome do gasto
+              </label>
+              <span className="text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums">
+                {name.length}/{LIMITS.MAX_EXPENSE_NAME_LENGTH}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                maxLength={LIMITS.MAX_EXPENSE_NAME_LENGTH}
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value.slice(0, LIMITS.MAX_EXPENSE_NAME_LENGTH))
+                  setError(null)
+                }}
+                placeholder="Ex.: Aluguel, Mercado..."
+                autoFocus
+                className="w-full h-12 rounded-2xl bg-[#f7f8fa] dark:bg-[#27272a] border border-black/10 dark:border-white/10 px-4 text-sm text-[#09090b] dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-[#09090b] dark:focus:border-[#cfff04] transition-colors"
+              />
+              <button
+                type="button"
+                onClick={handleToggleVoice}
+                aria-label={
+                  isListening ? 'Parar gravação de áudio' : 'Preencher gasto por áudio'
+                }
+                title={isListening ? 'Parar gravação' : 'Preencher por áudio'}
+                className={`relative flex items-center justify-center w-12 h-12 rounded-2xl border shrink-0 transition-all cursor-pointer active:scale-95 ${
+                  isListening
+                    ? 'bg-[#cfff04] border-[#09090b] dark:border-[#cfff04] text-[#09090b] shadow-[0_0_0_4px_rgba(207,255,4,0.22)]'
+                    : 'bg-[#f7f8fa] dark:bg-[#27272a] border-black/10 dark:border-white/10 text-zinc-600 dark:text-zinc-200 hover:border-[#09090b] dark:hover:border-[#cfff04] hover:text-[#09090b] dark:hover:text-[#cfff04]'
+                }`}
+              >
+                {isListening ? (
+                  <Square className="w-4 h-4 fill-current" />
+                ) : (
+                  <Mic className="w-5 h-5" />
+                )}
+              </button>
+            </div>
+            {voicePreview && (
+              <p className="mt-1.5 px-1 text-[11px] font-medium text-[#7c9902] dark:text-[#cfff04] animate-fade-in">
+                {voicePreview}
+              </p>
+            )}
           </div>
 
           {/* Amount + Due Date */}
@@ -153,23 +379,18 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
               <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
                 Valor ({settings.currency})
               </label>
-              <div className="relative">
+              <div className="flex items-center h-12 rounded-2xl bg-[#f7f8fa] dark:bg-[#27272a] border border-black/10 dark:border-white/10 px-4 gap-2 focus-within:border-[#09090b] dark:focus-within:border-[#cfff04] transition-colors">
+                <span className="text-sm font-semibold text-zinc-500 dark:text-zinc-400 select-none shrink-0">
+                  {currencySymbol}
+                </span>
                 <input
                   type="text"
-                  inputMode="decimal"
+                  inputMode="numeric"
                   value={amountRaw}
-                  onChange={(e) => {
-                    setAmountRaw(e.target.value)
-                    setError(null)
-                  }}
-                  placeholder="0,00"
-                  className="w-full h-12 rounded-2xl bg-[#f7f8fa] dark:bg-[#27272a] border border-black/10 dark:border-white/10 px-4 text-sm font-semibold tabular-nums text-[#09090b] dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-[#09090b] dark:focus:border-[#cfff04] transition-colors"
+                  onChange={(e) => handleAmountChange(e.target.value)}
+                  placeholder={currencyPlaceholder}
+                  className="w-full h-full bg-transparent text-sm font-semibold tabular-nums text-[#09090b] dark:text-white placeholder:text-zinc-400 focus:outline-none"
                 />
-                {parsedAmount > 0 && (
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 tabular-nums pointer-events-none">
-                    {formatCurrency(parsedAmount, settings.currency)}
-                  </span>
-                )}
               </div>
             </div>
 
@@ -204,7 +425,7 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
                     : 'text-zinc-600 dark:text-zinc-400 hover:text-[#09090b] dark:hover:text-white'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5" />
+                <Receipt className="w-3.5 h-3.5" />
                 <span>Variável</span>
               </button>
               <button
@@ -262,13 +483,19 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
 
           {/* Optional note */}
           <div>
-            <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-              Observação <span className="text-zinc-400">(opcional)</span>
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                Observação <span className="text-zinc-400">(opcional)</span>
+              </label>
+              <span className="text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums">
+                {notes.length}/{LIMITS.MAX_EXPENSE_NOTES_LENGTH}
+              </span>
+            </div>
             <textarea
               rows={2}
+              maxLength={LIMITS.MAX_EXPENSE_NOTES_LENGTH}
               value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+              onChange={(e) => setNotes(e.target.value.slice(0, LIMITS.MAX_EXPENSE_NOTES_LENGTH))}
               placeholder="Ex.: Boleto no e-mail, débito automático, parcela 2/6..."
               className="w-full rounded-2xl bg-[#f7f8fa] dark:bg-[#27272a] border border-black/10 dark:border-white/10 px-4 py-3 text-sm text-[#09090b] dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-[#09090b] dark:focus:border-[#cfff04] transition-colors resize-none"
             />

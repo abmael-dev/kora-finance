@@ -1,4 +1,12 @@
-import { ArrowDownRight, ArrowUpRight, BarChart3, ChevronRight, TrendingUp } from 'lucide-react'
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  BarChart3,
+  ChevronRight,
+  Download,
+  FileSpreadsheet,
+  TrendingUp,
+} from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { CategoryIcon } from '../components/CategoryIcon'
 import { useFinance } from '../context/FinanceContext'
@@ -27,7 +35,14 @@ interface MonthStat {
 }
 
 export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
-  const { monthsData, currentMonth, categories, settings } = useFinance()
+  const {
+    monthsData,
+    currentMonth,
+    categories,
+    settings,
+    exportStatement,
+    exportMonthlyEvolution,
+  } = useFinance()
   const [selectedChartMonth, setSelectedChartMonth] = useState<MonthKey | null>(null)
 
   const monthlyStats = useMemo<MonthStat[]>(() => {
@@ -64,7 +79,12 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
         pending: planned - paid,
         totalCount: list.length,
         paidCount,
-        progress: list.length > 0 ? Math.round((paidCount / list.length) * 100) : 0,
+        progress:
+          planned <= 0
+            ? 0
+            : paid >= planned
+              ? 100
+              : Math.min(99, Math.round((paid / planned) * 100)),
         variationPct,
       }
     })
@@ -132,7 +152,7 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
             Ainda não há histórico para comparar
           </p>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-            Adicione gastos nos seus meses ou restaure os dados de exemplo em Ajustes.
+            Adicione gastos nos seus meses para acompanhar sua evolução.
           </p>
         </div>
       </div>
@@ -175,6 +195,29 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
             {activeStat ? `${getMonthLabel(activeStat.monthKey, false)} · ${activeStat.progress}% pago` : ''}
           </p>
         </div>
+      </div>
+
+      {/* Export Actions (Statement + Monthly Evolution) */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={() => exportStatement(activeStat?.monthKey)}
+          className="flex items-center justify-center gap-2 h-11 px-3 rounded-2xl bg-white dark:bg-[#18181b] border border-black/10 dark:border-[#27272a] hover:border-[#09090b] dark:hover:border-[#cfff04] text-xs font-semibold text-[#09090b] dark:text-white transition-colors cursor-pointer"
+        >
+          <FileSpreadsheet className="w-3.5 h-3.5 text-[#7c9902] dark:text-[#cfff04] shrink-0" />
+          <span className="truncate">
+            Extrato {activeStat ? `(${getShortMonthLabel(activeStat.monthKey)})` : ''}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={exportMonthlyEvolution}
+          className="flex items-center justify-center gap-2 h-11 px-3 rounded-2xl bg-white dark:bg-[#18181b] border border-black/10 dark:border-[#27272a] hover:border-[#09090b] dark:hover:border-[#cfff04] text-xs font-semibold text-[#09090b] dark:text-white transition-colors cursor-pointer"
+        >
+          <Download className="w-3.5 h-3.5 text-[#7c9902] dark:text-[#cfff04] shrink-0" />
+          <span className="truncate">Evolução mensal</span>
+        </button>
       </div>
 
       {/* Interactive Monthly Evolution Chart (Obsidian Showcase) */}

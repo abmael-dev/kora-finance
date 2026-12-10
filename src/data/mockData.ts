@@ -59,7 +59,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     id: 'cat_lazer',
     name: 'Lazer',
     color: '#10b981',
-    icon: 'sparkles',
+    icon: 'ticket',
     description: 'Saídas, cinema e viagens',
   },
   {

@@ -3,7 +3,6 @@ import {
   Database,
   Download,
   Moon,
-  RotateCcw,
   Sun,
   Trash2,
 } from 'lucide-react'
@@ -27,9 +26,9 @@ export function SettingsScreen() {
   const {
     settings,
     monthsData,
+    storageStats,
     updateSettings,
     clearAllData,
-    restoreMockData,
     exportBackup,
   } = useFinance()
 
@@ -179,7 +178,7 @@ export function SettingsScreen() {
           </div>
           <span className="inline-flex items-center gap-1 rounded-full bg-[#f7f8fa] dark:bg-[#27272a] px-2.5 py-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-300 tabular-nums shrink-0">
             <Database className="w-3 h-3" />
-            {totalExpensesStored} itens · {totalMonthsStored}m
+            {totalExpensesStored} itens · {totalMonthsStored}m · {storageStats.formattedSize}
           </span>
         </div>
 
@@ -194,23 +193,6 @@ export function SettingsScreen() {
               Exportar backup (.json)
             </span>
             <span className="text-xs text-zinc-400">Baixar</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setConfirmClear(false)
-              restoreMockData()
-            }}
-            className="w-full flex items-center justify-between h-12 px-4 rounded-2xl bg-[#f7f8fa] dark:bg-[#27272a] hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 text-sm font-medium text-[#09090b] dark:text-white transition-colors cursor-pointer"
-          >
-            <span className="inline-flex items-center gap-2.5">
-              <RotateCcw className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
-              Restaurar dados de exemplo
-            </span>
-            <span className="text-xs text-[#7c9902] dark:text-[#cfff04] font-medium">
-              Demo
-            </span>
           </button>
 
           {!confirmClear ? (

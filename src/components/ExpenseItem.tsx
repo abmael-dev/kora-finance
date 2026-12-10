@@ -1,5 +1,4 @@
 import {
-  AlertTriangle,
   Calendar,
   Check,
   Copy,
@@ -39,7 +38,9 @@ export function ExpenseItem({
   onDelete,
 }: ExpenseItemProps) {
   const [justChecked, setJustChecked] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [openUpward, setOpenUpward] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
   const overdue = isExpenseOverdue(expense)
@@ -64,11 +65,22 @@ export function ExpenseItem({
     onTogglePaid(expense.id)
   }
 
+  const handleToggleMenu = () => {
+    if (!menuOpen && menuRef.current) {
+      const rect = menuRef.current.getBoundingClientRect()
+      const spaceBelow = window.innerHeight - rect.bottom
+      setOpenUpward(spaceBelow < 250)
+    }
+    setMenuOpen((o) => !o)
+  }
+
   const catColor = category?.color ?? '#71717a'
 
   return (
     <div
       className={`group relative rounded-2xl border transition-all duration-200 ${
+        menuOpen ? 'z-50' : ''
+      } ${
         expense.paid
           ? 'bg-[#f7f8fa]/80 dark:bg-[#18181b]/55 border-black/[0.06] dark:border-[#27272a]/70 opacity-70'
           : overdue
@@ -104,12 +116,25 @@ export function ExpenseItem({
           </span>
         </button>
 
-        {/* Main content */}
-        <div className="min-w-0 flex-1 pt-0.5">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
+        {/* Main content + Menu */}
+        <div className="min-w-0 flex-1 pt-0.5 flex items-start gap-1">
+          <div
+            role="button"
+            tabIndex={0}
+            aria-expanded={expanded}
+            onClick={() => setExpanded((v) => !v)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                setExpanded((v) => !v)
+              }
+            }}
+            className="min-w-0 flex-1 cursor-pointer select-none focus:outline-none"
+          >
+            {/* Row 1: Name + Amount */}
+            <div className="flex items-start justify-between gap-2">
               <p
-                className={`text-[15px] font-medium leading-snug truncate transition-all ${
+                className={`text-[17px] font-semibold leading-snug tracking-tight break-words min-w-0 transition-all ${
                   expense.paid
                     ? 'line-through text-zinc-400 dark:text-zinc-500'
                     : 'text-[#09090b] dark:text-zinc-50'
@@ -118,133 +143,157 @@ export function ExpenseItem({
                 {expense.name}
               </p>
 
-              {/* Metadata row */}
-              <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                {/* Category pill */}
+              <p
+                className={`text-[15px] font-semibold leading-snug tracking-tight tabular-nums shrink-0 ${
+                  expense.paid
+                    ? 'line-through text-zinc-400 dark:text-zinc-500'
+                    : overdue
+                      ? 'text-orange-600 dark:text-orange-400'
+                      : 'text-[#09090b] dark:text-white'
+                }`}
+              >
+                {formatCurrency(expense.amount, currency)}
+              </p>
+            </div>
+
+            {/* Row 2: Category pill + Status label (same size & horizontally aligned) */}
+            <div className="flex items-center justify-between gap-2 mt-1">
+              <div className="flex flex-wrap items-center gap-1 min-w-0">
                 {category && (
                   <span
-                    className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+                    className="inline-flex items-center gap-1 rounded-full px-1.5 py-[3px] text-[10px] leading-none font-medium"
                     style={{
                       backgroundColor: `${catColor}1c`,
                       color: catColor,
                     }}
                   >
-                    <CategoryIcon name={category.icon} className="w-3 h-3" />
-                    <span>{category.name}</span>
+                    <CategoryIcon name={category.icon} className="w-2.5 h-2.5 shrink-0" />
+                    <span className="truncate">{category.name}</span>
                   </span>
                 )}
 
-                {/* Due date */}
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums ${
-                    overdue
-                      ? 'bg-orange-500/12 text-orange-600 dark:text-orange-400'
-                      : 'bg-[#f7f8fa] dark:bg-[#27272a] text-zinc-500 dark:text-zinc-400'
-                  }`}
-                >
-                  {overdue ? (
-                    <AlertTriangle className="w-3 h-3" />
-                  ) : (
-                    <Calendar className="w-3 h-3" />
-                  )}
-                  <span>
-                    {overdue
-                      ? `Atrasado · ${daysOverdue}d`
-                      : `Vence ${formatDueDate(expense.dueDate)}`}
-                  </span>
-                </span>
-
-                {/* Fixed badge */}
                 {expense.type === 'fixed' && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#f7f8fa] dark:bg-[#27272a] px-2 py-0.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                    <Repeat className="w-2.5 h-2.5" />
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#f7f8fa] dark:bg-[#27272a] px-1.5 py-[3px] text-[10px] leading-none font-medium text-zinc-500 dark:text-zinc-400">
+                    <Repeat className="w-2.5 h-2.5 shrink-0" />
                     <span>Fixo</span>
                   </span>
                 )}
               </div>
 
-              {/* Optional note */}
-              {expense.notes && (
-                <p className="mt-1.5 flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400 line-clamp-1">
-                  <StickyNote className="w-3 h-3 shrink-0 opacity-70" />
-                  <span className="truncate">{expense.notes}</span>
-                </p>
-              )}
+              <p className="text-[10px] leading-none font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500 shrink-0">
+                {expense.paid ? 'Pago' : overdue ? 'Vencido' : 'Pendente'}
+              </p>
             </div>
 
-            {/* Right: Amount + Menu */}
-            <div className="flex items-start gap-1 shrink-0">
-              <div className="text-right">
-                <p
-                  className={`text-[15px] font-semibold tabular-nums tracking-tight ${
-                    expense.paid
-                      ? 'line-through text-zinc-400 dark:text-zinc-500'
-                      : overdue
-                        ? 'text-orange-600 dark:text-orange-400'
-                        : 'text-[#09090b] dark:text-white'
-                  }`}
-                >
-                  {formatCurrency(expense.amount, currency)}
-                </p>
-                <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500 mt-0.5">
-                  {expense.paid ? 'Pago' : overdue ? 'Vencido' : 'Pendente'}
-                </p>
-              </div>
+            {/* Optional note preview (hidden when expanded to avoid duplication) */}
+            {expense.notes && !expanded && (
+              <p className="mt-1.5 flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400 line-clamp-1">
+                <StickyNote className="w-3 h-3 shrink-0 opacity-70" />
+                <span className="truncate">{expense.notes}</span>
+              </p>
+            )}
+          </div>
 
-              {/* Action menu trigger */}
-              <div className="relative" ref={menuRef}>
+          {/* Action menu trigger */}
+          <div className="relative shrink-0" ref={menuRef}>
+            <button
+              type="button"
+              onClick={handleToggleMenu}
+              aria-label={`Ações para ${expense.name}`}
+              className="w-8 h-8 -mr-1.5 rounded-full flex items-center justify-center text-zinc-400 hover:text-[#09090b] dark:hover:text-white hover:bg-[#f7f8fa] dark:hover:bg-[#27272a] transition-colors cursor-pointer"
+            >
+              <MoreHorizontal className="w-4 h-4" />
+            </button>
+
+            {menuOpen && (
+              <div
+                className={`animate-fade-in absolute right-0 z-50 w-40 rounded-2xl bg-white dark:bg-[#27272a] border border-black/10 dark:border-white/10 shadow-[0_12px_28px_rgba(0,0,0,0.16)] p-1.5 ${
+                  openUpward ? 'bottom-9' : 'top-9'
+                }`}
+              >
                 <button
                   type="button"
-                  onClick={() => setMenuOpen((o) => !o)}
-                  aria-label={`Ações para ${expense.name}`}
-                  className="w-8 h-8 -mr-1.5 rounded-full flex items-center justify-center text-zinc-400 hover:text-[#09090b] dark:hover:text-white hover:bg-[#f7f8fa] dark:hover:bg-[#27272a] transition-colors cursor-pointer"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onEdit(expense)
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-[#f7f8fa] dark:hover:bg-white/10 transition-colors cursor-pointer"
                 >
-                  <MoreHorizontal className="w-4 h-4" />
+                  <Pencil className="w-3.5 h-3.5" />
+                  Editar
                 </button>
-
-                {menuOpen && (
-                  <div className="animate-fade-in absolute right-0 top-9 z-30 w-40 rounded-2xl bg-white dark:bg-[#27272a] border border-black/10 dark:border-white/10 shadow-[0_12px_28px_rgba(0,0,0,0.16)] p-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false)
-                        onEdit(expense)
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-[#f7f8fa] dark:hover:bg-white/10 transition-colors cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      Editar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false)
-                        onDuplicate(expense.id)
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-[#f7f8fa] dark:hover:bg-white/10 transition-colors cursor-pointer"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                      Duplicar
-                    </button>
-                    <div className="my-1 h-px bg-black/5 dark:bg-white/10" />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false)
-                        onDelete(expense.id)
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Excluir
-                    </button>
-                  </div>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onDuplicate(expense.id)
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-[#f7f8fa] dark:hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  Duplicar
+                </button>
+                <div className="my-1 h-px bg-black/5 dark:bg-white/10" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onDelete(expense.id)
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Excluir
+                </button>
               </div>
-            </div>
+            )}
           </div>
         </div>
       </div>
+
+      {/* Read-only expanded details panel */}
+      {expanded && (
+        <div className="animate-fade-in px-4 pb-3.5 pt-2.5 border-t border-black/[0.06] dark:border-white/[0.06] space-y-2.5">
+          {expense.notes && (
+            <div className="rounded-xl bg-[#f7f8fa] dark:bg-[#27272a]/70 px-3 py-2">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500 mb-0.5">
+                Observação
+              </p>
+              <p className="text-xs text-zinc-700 dark:text-zinc-200 leading-relaxed break-words">
+                {expense.notes}
+              </p>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+            <span className="inline-flex items-center gap-1 tabular-nums">
+              <Calendar className="w-3 h-3 opacity-70" />
+              <span>
+                Vencimento: <strong className="font-medium text-zinc-700 dark:text-zinc-200">{formatDueDate(expense.dueDate)}</strong>
+                {overdue && (
+                  <span className="text-orange-500 dark:text-orange-400"> · {daysOverdue}d atrasado</span>
+                )}
+              </span>
+            </span>
+
+            <span>
+              Tipo:{' '}
+              <strong className="font-medium text-zinc-700 dark:text-zinc-200">
+                {expense.type === 'fixed' ? 'Fixo mensal' : 'Variável'}
+              </strong>
+            </span>
+
+            {expense.paid && expense.paidAt && (
+              <span className="tabular-nums">
+                Pago em:{' '}
+                <strong className="font-medium text-zinc-700 dark:text-zinc-200">
+                  {formatDueDate(expense.paidAt.slice(0, 10))}
+                </strong>
+              </span>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
