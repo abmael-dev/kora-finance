@@ -1,0 +1,329 @@
+import { Pencil, Plus, Trash2, X } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import {
+  CATEGORY_COLOR_SWATCHES,
+  CATEGORY_ICON_OPTIONS,
+  CategoryIcon,
+} from '../components/CategoryIcon'
+import { useFinance } from '../context/FinanceContext'
+import type { Category, CategoryIconName } from '../types/finance'
+import { formatCurrency, getMonthLabel } from '../utils/formatters'
+
+export function CategoriesScreen() {
+  const {
+    categories,
+    currentExpenses,
+    currentMonth,
+    settings,
+    addCategory,
+    updateCategory,
+    deleteCategory,
+  } = useFinance()
+
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editing, setEditing] = useState<Category | null>(null)
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [color, setColor] = useState(CATEGORY_COLOR_SWATCHES[0])
+  const [icon, setIcon] = useState<CategoryIconName>('tag')
+
+  const statsByCategory = useMemo(() => {
+    const map = new Map<string, { count: number; total: number }>()
+    for (const exp of currentExpenses) {
+      const prev = map.get(exp.categoryId) ?? { count: 0, total: 0 }
+      map.set(exp.categoryId, {
+        count: prev.count + 1,
+        total: prev.total + exp.amount,
+      })
+    }
+    return map
+  }, [currentExpenses])
+
+  const openCreate = () => {
+    setEditing(null)
+    setName('')
+    setDescription('')
+    setColor(CATEGORY_COLOR_SWATCHES[categories.length % CATEGORY_COLOR_SWATCHES.length])
+    setIcon('tag')
+    setModalOpen(true)
+  }
+
+  const openEdit = (cat: Category) => {
+    setEditing(cat)
+    setName(cat.name)
+    setDescription(cat.description ?? '')
+    setColor(cat.color)
+    setIcon(cat.icon)
+    setModalOpen(true)
+  }
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!name.trim()) return
+
+    const payload = {
+      name: name.trim(),
+      description: description.trim() || undefined,
+      color,
+      icon,
+    }
+
+    if (editing) {
+      updateCategory(editing.id, payload)
+    } else {
+      addCategory(payload)
+    }
+    setModalOpen(false)
+  }
+
+  return (
+    <div className="space-y-5">
+      <header className="flex items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[28px] font-medium tracking-tight-display text-[#09090b] dark:text-white">
+            Categorias
+          </h1>
+          <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Personalize cores e ícones · resumo de {getMonthLabel(currentMonth, false)}.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={openCreate}
+          className="shrink-0 inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-[#09090b] hover:bg-[#cfff04] text-white hover:text-[#09090b] dark:bg-[#cfff04] dark:text-[#09090b] dark:hover:bg-white text-xs font-semibold transition-all cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Nova</span>
+        </button>
+      </header>
+
+      {/* Video-inspired soft pastel tinted category cards */}
+      <div className="space-y-2.5">
+        {categories.map((cat) => {
+          const stat = statsByCategory.get(cat.id) ?? { count: 0, total: 0 }
+          return (
+            <div
+              key={cat.id}
+              className="group relative rounded-2xl border border-black/[0.08] dark:border-[#27272a] p-4 transition-all hover:border-black/20 dark:hover:border-zinc-600"
+              style={{
+                backgroundColor:
+                  settings.theme === 'dark' ? '#18181b' : `${cat.color}12`,
+              }}
+            >
+              <div className="flex items-center gap-3.5">
+                {/* Rounded square icon badge */}
+                <div
+                  className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-white shadow-sm"
+                  style={{ backgroundColor: cat.color }}
+                >
+                  <CategoryIcon name={cat.icon} className="w-5 h-5" />
+                </div>
+
+                {/* Title, count pill & description */}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-[15px] font-semibold text-[#09090b] dark:text-white truncate">
+                      {cat.name}
+                    </h3>
+                    <span
+                      className="rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums"
+                      style={{
+                        backgroundColor: `${cat.color}26`,
+                        color: settings.theme === 'dark' ? cat.color : '#09090b',
+                      }}
+                    >
+                      {stat.count}
+                    </span>
+                  </div>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate mt-0.5">
+                    {cat.description || 'Gastos agrupados nesta categoria'}
+                  </p>
+                </div>
+
+                {/* Right: monthly total + actions */}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="text-right mr-1">
+                    <p className="text-sm font-semibold tabular-nums text-[#09090b] dark:text-white">
+                      {formatCurrency(stat.total, settings.currency)}
+                    </p>
+                    <p className="text-[10px] text-zinc-500 dark:text-zinc-400">no mês</p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => openEdit(cat)}
+                    aria-label={`Editar categoria ${cat.name}`}
+                    className="w-8 h-8 rounded-full bg-white/80 dark:bg-[#27272a] border border-black/5 dark:border-white/10 flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:text-[#09090b] dark:hover:text-[#cfff04] transition-colors cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+
+                  {categories.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => deleteCategory(cat.id)}
+                      aria-label={`Excluir categoria ${cat.name}`}
+                      className="w-8 h-8 rounded-full bg-white/80 dark:bg-[#27272a] border border-black/5 dark:border-white/10 flex items-center justify-center text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      {/* Create / Edit Category Modal */}
+      {modalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-[2px] sm:p-4 animate-fade-in"
+          onClick={() => setModalOpen(false)}
+        >
+          <div
+            className="animate-sheet-up w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-[28px] sm:rounded-3xl bg-white dark:bg-[#18181b] border-t sm:border border-black/10 dark:border-[#27272a] p-5 sm:p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="text-lg font-medium tracking-tight-display text-[#09090b] dark:text-white">
+                {editing ? 'Editar categoria' : 'Nova categoria'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                aria-label="Fechar"
+                className="w-8 h-8 rounded-full bg-[#f7f8fa] dark:bg-[#27272a] flex items-center justify-center text-zinc-600 dark:text-zinc-300 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSave} className="space-y-4">
+              {/* Live preview */}
+              <div
+                className="rounded-2xl p-3.5 flex items-center gap-3 border border-black/5 dark:border-white/10"
+                style={{
+                  backgroundColor: settings.theme === 'dark' ? '#27272a' : `${color}18`,
+                }}
+              >
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0"
+                  style={{ backgroundColor: color }}
+                >
+                  <CategoryIcon name={icon} className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#09090b] dark:text-white truncate">
+                    {name.trim() || 'Nome da categoria'}
+                  </p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                    {description.trim() || 'Descrição opcional'}
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                  Nome
+                </label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Ex.: Pets, Investimentos, Viagens..."
+                  autoFocus
+                  required
+                  className="w-full h-11 rounded-2xl bg-[#f7f8fa] dark:bg-[#27272a] border border-black/10 dark:border-white/10 px-4 text-sm text-[#09090b] dark:text-white focus:outline-none focus:border-[#09090b] dark:focus:border-[#cfff04]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                  Descrição <span className="text-zinc-400">(opcional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Ex.: Ração, veterinário e banho"
+                  className="w-full h-11 rounded-2xl bg-[#f7f8fa] dark:bg-[#27272a] border border-black/10 dark:border-white/10 px-4 text-sm text-[#09090b] dark:text-white focus:outline-none focus:border-[#09090b] dark:focus:border-[#cfff04]"
+                />
+              </div>
+
+              {/* Color Swatches */}
+              <div>
+                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-2">
+                  Cor
+                </label>
+                <div className="flex flex-wrap gap-2.5">
+                  {CATEGORY_COLOR_SWATCHES.map((swatch) => {
+                    const selected = swatch === color
+                    return (
+                      <button
+                        key={swatch}
+                        type="button"
+                        onClick={() => setColor(swatch)}
+                        aria-label={`Cor ${swatch}`}
+                        className={`w-8 h-8 rounded-full transition-transform cursor-pointer ${
+                          selected
+                            ? 'scale-110 ring-2 ring-offset-2 ring-[#09090b] dark:ring-[#cfff04] dark:ring-offset-[#18181b]'
+                            : 'hover:scale-105'
+                        }`}
+                        style={{ backgroundColor: swatch }}
+                      />
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Icon Picker */}
+              <div>
+                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-2">
+                  Ícone
+                </label>
+                <div className="grid grid-cols-5 gap-2">
+                  {CATEGORY_ICON_OPTIONS.map((opt) => {
+                    const selected = opt.name === icon
+                    return (
+                      <button
+                        key={opt.name}
+                        type="button"
+                        onClick={() => setIcon(opt.name)}
+                        title={opt.label}
+                        className={`h-10 rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                          selected
+                            ? 'bg-[#09090b] text-[#cfff04] border-[#09090b] dark:bg-[#cfff04] dark:text-[#09090b] dark:border-[#cfff04]'
+                            : 'bg-[#f7f8fa] dark:bg-[#27272a] text-zinc-600 dark:text-zinc-300 border-black/[0.06] dark:border-white/[0.06] hover:border-black/25'
+                        }`}
+                      >
+                        <CategoryIcon name={opt.name} className="w-4 h-4" />
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="h-11 px-5 rounded-full border border-black/10 dark:border-[#27272a] text-sm font-medium text-zinc-600 dark:text-zinc-300 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 h-11 rounded-full bg-[#09090b] hover:bg-[#cfff04] text-white hover:text-[#09090b] dark:bg-[#cfff04] dark:text-[#09090b] dark:hover:bg-white text-sm font-semibold transition-all cursor-pointer"
+                >
+                  {editing ? 'Salvar' : 'Criar categoria'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

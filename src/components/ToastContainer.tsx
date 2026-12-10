@@ -1,0 +1,66 @@
+import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react'
+import { useFinance } from '../context/FinanceContext'
+
+export function ToastContainer() {
+  const { toasts, dismissToast } = useFinance()
+
+  if (toasts.length === 0) return null
+
+  return (
+    <div
+      aria-live="polite"
+      className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md flex flex-col gap-2 pointer-events-none"
+    >
+      {toasts.map((toast) => {
+        const Icon =
+          toast.tone === 'success'
+            ? CheckCircle2
+            : toast.tone === 'warning'
+              ? AlertCircle
+              : Info
+
+        const iconColor =
+          toast.tone === 'success'
+            ? 'text-[#cfff04]'
+            : toast.tone === 'warning'
+              ? 'text-orange-400'
+              : 'text-zinc-300'
+
+        return (
+          <div
+            key={toast.id}
+            className="animate-toast-in pointer-events-auto flex items-center gap-3 rounded-2xl bg-[#09090b] dark:bg-[#18181b] text-white px-4 py-3.5 shadow-[0_12px_32px_rgba(0,0,0,0.28)] border border-white/10"
+          >
+            <Icon className={`w-5 h-5 shrink-0 ${iconColor}`} strokeWidth={2} />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium leading-snug text-white">{toast.title}</p>
+              {toast.description && (
+                <p className="text-xs text-zinc-400 truncate mt-0.5">{toast.description}</p>
+              )}
+            </div>
+            {toast.action && (
+              <button
+                type="button"
+                onClick={() => {
+                  toast.action?.onClick()
+                  dismissToast(toast.id)
+                }}
+                className="shrink-0 rounded-full bg-white/12 hover:bg-[#cfff04] hover:text-[#09090b] text-xs font-medium px-3 py-1.5 transition-colors cursor-pointer"
+              >
+                {toast.action.label}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => dismissToast(toast.id)}
+              aria-label="Fechar notificação"
+              className="shrink-0 p-1 rounded-full text-zinc-400 hover:text-white transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
