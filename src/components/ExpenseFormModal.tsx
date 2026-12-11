@@ -277,12 +277,13 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
       notes: notes.trim().slice(0, LIMITS.MAX_EXPENSE_NOTES_LENGTH) || undefined,
     }
 
-    if (editingExpense) {
-      updateExpense(editingExpense.id, payload)
-    } else {
-      addExpense(payload)
+    const ok = editingExpense
+      ? updateExpense(editingExpense.id, payload)
+      : addExpense(payload) !== null
+
+    if (ok) {
+      onClose()
     }
-    onClose()
   }
 
   return (
@@ -467,13 +468,9 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
                         : 'border-black/10 dark:border-white/10 bg-[#f7f8fa] dark:bg-[#27272a] text-zinc-700 dark:text-zinc-300 hover:border-black/30 dark:hover:border-white/30'
                     }`}
                   >
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{
-                        backgroundColor: selected ? 'currentColor' : cat.color,
-                      }}
-                    />
-                    <CategoryIcon name={cat.icon} className="w-3.5 h-3.5" />
+                    <span style={{ color: selected ? 'currentColor' : cat.color }}>
+                      <CategoryIcon name={cat.icon} className="w-3.5 h-3.5" />
+                    </span>
                     <span>{cat.name}</span>
                   </button>
                 )

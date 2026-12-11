@@ -1,5 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { getFinanceApi, type StorageStats } from '../backend/financeApi'
+import {
+  getFinanceApi,
+  type EvolutionRangeMonths,
+  type PdfExportStatus,
+  type StorageStats,
+} from '../backend/financeApi'
 import { ValidationError } from '../backend/validators'
 import type { VoiceExpenseDraft } from '../backend/voiceParser'
 import type {
@@ -10,7 +15,7 @@ import type {
   MonthKey,
   ToastMessage,
 } from '../types/finance'
-import { generateId, getCurrentMonthKey, shiftMonthKey } from '../utils/formatters'
+import { generateId, getCurrentMonthKey, getMonthLabel, shiftMonthKey } from '../utils/formatters'
 
 export interface ExpenseInput {
   name: string
@@ -33,18 +38,21 @@ interface FinanceContextValue {
   goToPreviousMonth: () => void
   goToNextMonth: () => void
   addExpense: (input: ExpenseInput) => Expense | null
-  updateExpense: (id: string, input: ExpenseInput) => void
+  updateExpense: (id: string, input: ExpenseInput) => boolean
   toggleExpensePaid: (id: string) => void
   deleteExpense: (id: string) => void
   duplicateExpense: (id: string) => void
   addCategory: (category: Omit<Category, 'id'>) => Category | null
-  updateCategory: (id: string, updates: Omit<Category, 'id'>) => void
+  updateCategory: (id: string, updates: Omit<Category, 'id'>) => boolean
   deleteCategory: (id: string) => void
   updateSettings: (updates: Partial<AppSettings>) => void
   clearAllData: () => void
   parseVoiceExpense: (rawTranscript: string) => VoiceExpenseDraft | null
+  getPdfSelectableMonths: () => MonthKey[]
+  getPdfExportStatus: (monthKey: MonthKey) => PdfExportStatus
+  exportClosedMonthPdf: (monthKey: MonthKey) => void
   exportStatement: (monthKey?: MonthKey) => void
-  exportMonthlyEvolution: () => void
+  exportMonthlyEvolution: (rangeMonths?: EvolutionRangeMonths) => void
   exportBackup: () => void
   showToast: (toast: Omit<ToastMessage, 'id'>) => void
   dismissToast: (id: string) => void
@@ -154,12 +162,15 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       try {
         const { expense, snapshot } = api.createExpense(currentMonth, input)
         syncFromApi(snapshot)
+        const movedHint =
+          expense.monthKey !== currentMonth
+            ? ` · salvo em ${getMonthLabel(expense.monthKey)}`
+            : expense.type === 'fixed'
+              ? ' · repete nos próximos meses'
+              : ''
         showToast({
           title: 'Gasto adicionado',
-          description:
-            expense.type === 'fixed'
-              ? `${expense.name} · repete nos próximos meses`
-              : expense.name,
+          description: `${expense.name}${movedHint}`,
           tone: 'success',
         })
         return expense
@@ -172,16 +183,22 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   )
 
   const updateExpense = useCallback(
-    (id: string, input: ExpenseInput) => {
+    (id: string, input: ExpenseInput): boolean => {
       try {
         const { expense, snapshot } = api.updateExpense(currentMonth, id, input)
         syncFromApi(snapshot)
+        const movedHint =
+          expense.monthKey !== currentMonth
+            ? ` · movido para ${getMonthLabel(expense.monthKey)}`
+            : ''
         showToast({
           title: 'Gasto atualizado',
-          description: expense.name,
+          description: `${expense.name}${movedHint}`,
         })
+        return true
       } catch (err) {
         handleApiError(err)
+        return false
       }
     },
     [api, currentMonth, syncFromApi, showToast, handleApiError]
@@ -286,7 +303,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   )
 
   const updateCategory = useCallback(
-    (id: string, updates: Omit<Category, 'id'>) => {
+    (id: string, updates: Omit<Category, 'id'>): boolean => {
       try {
         const { category: updated, snapshot } = api.updateCategory(id, updates)
         syncFromApi(snapshot)
@@ -294,8 +311,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           title: 'Categoria atualizada',
           description: updated.name,
         })
+        return true
       } catch (err) {
         handleApiError(err)
+        return false
       }
     },
     [api, syncFromApi, showToast, handleApiError]
@@ -356,15 +375,47 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     [api, currentMonth, handleApiError]
   )
 
-  const triggerFileDownload = useCallback((content: string, filename: string, mimeType: string) => {
-    const blob = new Blob([content], { type: mimeType })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename
-    a.click()
-    URL.revokeObjectURL(url)
-  }, [])
+  const triggerFileDownload = useCallback(
+    (content: BlobPart, filename: string, mimeType: string) => {
+      const blob = new Blob([content], { type: mimeType })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = filename
+      a.click()
+      URL.revokeObjectURL(url)
+    },
+    []
+  )
+
+  const getPdfSelectableMonths = useCallback((): MonthKey[] => {
+    return api.getPdfSelectableMonths()
+  }, [api])
+
+  const getPdfExportStatus = useCallback(
+    (monthKey: MonthKey): PdfExportStatus => {
+      return api.getPdfExportStatus(monthKey)
+    },
+    [api]
+  )
+
+  const exportClosedMonthPdf = useCallback(
+    (monthKey: MonthKey) => {
+      try {
+        const { filename, bytes } = api.exportClosedMonthPdf(monthKey)
+        const buffer = new Uint8Array(bytes).buffer
+        triggerFileDownload(buffer, filename, 'application/pdf')
+        showToast({
+          title: 'PDF exportado',
+          description: filename,
+          tone: 'success',
+        })
+      } catch (err) {
+        handleApiError(err)
+      }
+    },
+    [api, triggerFileDownload, showToast, handleApiError]
+  )
 
   const exportStatement = useCallback(
     (monthKey?: MonthKey) => {
@@ -383,19 +434,27 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     [api, triggerFileDownload, showToast, handleApiError]
   )
 
-  const exportMonthlyEvolution = useCallback(() => {
-    try {
-      const { filename, content } = api.exportMonthlyEvolutionCsv()
-      triggerFileDownload(content, filename, 'text/csv;charset=utf-8;')
-      showToast({
-        title: 'Evolução mensal exportada',
-        description: filename,
-        tone: 'success',
-      })
-    } catch (err) {
-      handleApiError(err)
-    }
-  }, [api, triggerFileDownload, showToast, handleApiError])
+  const exportMonthlyEvolution = useCallback(
+    (rangeMonths: EvolutionRangeMonths = 6) => {
+      try {
+        const { filename, bytes } = api.exportMonthlyEvolutionXlsx(rangeMonths)
+        const buffer = new Uint8Array(bytes).buffer
+        triggerFileDownload(
+          buffer,
+          filename,
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+        showToast({
+          title: 'Evolução mensal exportada',
+          description: filename,
+          tone: 'success',
+        })
+      } catch (err) {
+        handleApiError(err)
+      }
+    },
+    [api, triggerFileDownload, showToast, handleApiError]
+  )
 
   const exportBackup = useCallback(() => {
     const json = api.exportBackupJson()
@@ -431,6 +490,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       updateSettings,
       clearAllData,
       parseVoiceExpense,
+      getPdfSelectableMonths,
+      getPdfExportStatus,
+      exportClosedMonthPdf,
       exportStatement,
       exportMonthlyEvolution,
       exportBackup,
@@ -459,6 +521,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       updateSettings,
       clearAllData,
       parseVoiceExpense,
+      getPdfSelectableMonths,
+      getPdfExportStatus,
+      exportClosedMonthPdf,
       exportStatement,
       exportMonthlyEvolution,
       exportBackup,

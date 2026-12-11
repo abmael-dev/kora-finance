@@ -341,11 +341,9 @@ export function MonthScreen({
                       : 'border-black/[0.08] dark:border-[#27272a] bg-white dark:bg-[#18181b] text-zinc-600 dark:text-zinc-300 hover:border-black/25'
                   }`}
                 >
-                  <span
-                    className="w-2 h-2 rounded-full"
-                    style={{ backgroundColor: active ? 'currentColor' : cat.color }}
-                  />
-                  <CategoryIcon name={cat.icon} className="w-3 h-3" />
+                  <span style={{ color: active ? 'currentColor' : cat.color }}>
+                    <CategoryIcon name={cat.icon} className="w-3.5 h-3.5" />
+                  </span>
                   <span>{cat.name}</span>
                 </button>
               )

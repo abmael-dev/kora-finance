@@ -66,12 +66,14 @@ interface CompactDatabaseBlob {
   s: CompactSettingsTuple
   c: CompactCategoryTuple[]
   m: Record<MonthKey, CompactExpenseTuple[]>
+  k?: Record<MonthKey, string[]> // skipped recurringGroupIds per month
 }
 
 export interface LocalDbSnapshot {
   settings: AppSettings
   categories: Category[]
   monthsData: Record<MonthKey, Expense[]>
+  skippedRecurring: Record<MonthKey, string[]>
 }
 
 function safeJsonParse<T>(raw: string): T | null {
@@ -215,6 +217,7 @@ export class CompactLocalDb {
         settings: { ...DEFAULT_SETTINGS },
         categories: [...DEFAULT_CATEGORIES],
         monthsData: {},
+        skippedRecurring: {},
       }
       this.save(fresh)
       return fresh
@@ -248,7 +251,25 @@ export class CompactLocalDb {
       }
     }
 
-    return { settings, categories, monthsData }
+    const skippedRecurring: Record<MonthKey, string[]> = {}
+    if (parsed.k && typeof parsed.k === 'object') {
+      for (const [mKey, groupIds] of Object.entries(parsed.k)) {
+        try {
+          assertValidMonthKey(mKey)
+        } catch {
+          continue
+        }
+        if (!Array.isArray(groupIds)) continue
+        const validIds = groupIds.filter(
+          (id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 64
+        )
+        if (validIds.length > 0) {
+          skippedRecurring[mKey] = validIds
+        }
+      }
+    }
+
+    return { settings, categories, monthsData, skippedRecurring }
   }
 
   save(snapshot: LocalDbSnapshot): void {
@@ -259,11 +280,19 @@ export class CompactLocalDb {
       }
     }
 
+    const compactSkipped: Record<MonthKey, string[]> = {}
+    for (const [mKey, ids] of Object.entries(snapshot.skippedRecurring ?? {})) {
+      if (ids.length > 0) {
+        compactSkipped[mKey] = Array.from(new Set(ids))
+      }
+    }
+
     const blob: CompactDatabaseBlob = {
       v: 2,
       s: [snapshot.settings.theme === 'dark' ? 1 : 0, snapshot.settings.currency],
       c: snapshot.categories.map(packCategory),
       m: compactMonths,
+      ...(Object.keys(compactSkipped).length > 0 ? { k: compactSkipped } : {}),
     }
 
     const serialized = JSON.stringify(blob)
@@ -354,6 +383,6 @@ export class CompactLocalDb {
       legacyKeys.forEach((k) => this.storage.removeItem(k))
     }
 
-    return { settings, categories, monthsData }
+    return { settings, categories, monthsData, skippedRecurring: {} }
   }
 }

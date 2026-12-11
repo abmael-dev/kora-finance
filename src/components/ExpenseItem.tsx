@@ -48,13 +48,13 @@ export function ExpenseItem({
 
   useEffect(() => {
     if (!menuOpen) return
-    const handleOutside = (e: MouseEvent) => {
+    const handleOutside = (e: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false)
       }
     }
-    document.addEventListener('mousedown', handleOutside)
-    return () => document.removeEventListener('mousedown', handleOutside)
+    document.addEventListener('pointerdown', handleOutside)
+    return () => document.removeEventListener('pointerdown', handleOutside)
   }, [menuOpen])
 
   const handleToggle = () => {
@@ -78,15 +78,13 @@ export function ExpenseItem({
 
   return (
     <div
-      className={`group relative rounded-2xl border transition-all duration-200 ${
-        menuOpen ? 'z-50' : ''
-      } ${
-        expense.paid
+      className={`group relative rounded-2xl border transition-all duration-200 ${menuOpen ? 'z-50' : ''
+        } ${expense.paid
           ? 'bg-[#f7f8fa]/80 dark:bg-[#18181b]/55 border-black/[0.06] dark:border-[#27272a]/70 opacity-70'
           : overdue
             ? 'bg-white dark:bg-[#18181b] border-orange-500/40 dark:border-orange-500/40 shadow-[0_2px_12px_rgba(249,115,22,0.08)]'
             : 'bg-white dark:bg-[#18181b] border-black/10 dark:border-[#27272a] hover:border-black/25 dark:hover:border-zinc-600 shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
-      }`}
+        }`}
     >
       <div className="flex items-start gap-3 p-3.5 sm:p-4">
         {/* Tactile 44px touch target checkbox */}
@@ -104,13 +102,12 @@ export function ExpenseItem({
             <span className="animate-check-ring absolute inset-2 rounded-full border-2 border-[#cfff04] pointer-events-none" />
           )}
           <span
-            className={`flex items-center justify-center w-6 h-6 rounded-full border-[1.75px] transition-all duration-200 ${
-              expense.paid
+            className={`flex items-center justify-center w-6 h-6 rounded-full border-[1.75px] transition-all duration-200 ${expense.paid
                 ? 'bg-[#cfff04] border-[#09090b] dark:border-[#cfff04] text-[#09090b]'
                 : overdue
                   ? 'border-orange-500 bg-orange-500/5 hover:bg-orange-500/15'
                   : 'border-zinc-300 dark:border-zinc-600 hover:border-[#09090b] dark:hover:border-[#cfff04]'
-            } ${justChecked ? 'animate-check-pop' : ''}`}
+              } ${justChecked ? 'animate-check-pop' : ''}`}
           >
             {expense.paid && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
           </span>
@@ -134,38 +131,33 @@ export function ExpenseItem({
             {/* Row 1: Name + Amount */}
             <div className="flex items-start justify-between gap-2">
               <p
-                className={`text-[17px] font-semibold leading-snug tracking-tight break-words min-w-0 transition-all ${
-                  expense.paid
+                className={`text-[17px] font-semibold leading-snug tracking-tight break-words min-w-0 transition-all ${expense.paid
                     ? 'line-through text-zinc-400 dark:text-zinc-500'
                     : 'text-[#09090b] dark:text-zinc-50'
-                }`}
+                  }`}
               >
                 {expense.name}
               </p>
 
               <p
-                className={`text-[15px] font-semibold leading-snug tracking-tight tabular-nums shrink-0 ${
-                  expense.paid
+                className={`text-[15px] font-semibold leading-snug tracking-tight tabular-nums shrink-0 ${expense.paid
                     ? 'line-through text-zinc-400 dark:text-zinc-500'
                     : overdue
                       ? 'text-orange-600 dark:text-orange-400'
                       : 'text-[#09090b] dark:text-white'
-                }`}
+                  }`}
               >
                 {formatCurrency(expense.amount, currency)}
               </p>
             </div>
 
-            {/* Row 2: Category pill + Status label (same size & horizontally aligned) */}
+            {/* Row 2: Category + Fixed + Status label (clean, no pill backgrounds) */}
             <div className="flex items-center justify-between gap-2 mt-1">
-              <div className="flex flex-wrap items-center gap-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2.5 min-w-0">
                 {category && (
                   <span
-                    className="inline-flex items-center gap-1 rounded-full px-1.5 py-[3px] text-[10px] leading-none font-medium"
-                    style={{
-                      backgroundColor: `${catColor}1c`,
-                      color: catColor,
-                    }}
+                    className="inline-flex items-center gap-1 text-[10px] leading-none font-medium"
+                    style={{ color: catColor }}
                   >
                     <CategoryIcon name={category.icon} className="w-2.5 h-2.5 shrink-0" />
                     <span className="truncate">{category.name}</span>
@@ -173,7 +165,7 @@ export function ExpenseItem({
                 )}
 
                 {expense.type === 'fixed' && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#f7f8fa] dark:bg-[#27272a] px-1.5 py-[3px] text-[10px] leading-none font-medium text-zinc-500 dark:text-zinc-400">
+                  <span className="inline-flex items-center gap-1 text-[10px] leading-none font-medium text-zinc-500 dark:text-zinc-400">
                     <Repeat className="w-2.5 h-2.5 shrink-0" />
                     <span>Fixo</span>
                   </span>
@@ -207,9 +199,8 @@ export function ExpenseItem({
 
             {menuOpen && (
               <div
-                className={`animate-fade-in absolute right-0 z-50 w-40 rounded-2xl bg-white dark:bg-[#27272a] border border-black/10 dark:border-white/10 shadow-[0_12px_28px_rgba(0,0,0,0.16)] p-1.5 ${
-                  openUpward ? 'bottom-9' : 'top-9'
-                }`}
+                className={`animate-fade-in absolute right-0 z-50 w-40 rounded-2xl bg-white dark:bg-[#27272a] border border-black/10 dark:border-white/10 shadow-[0_12px_28px_rgba(0,0,0,0.16)] p-1.5 ${openUpward ? 'bottom-9' : 'top-9'
+                  }`}
               >
                 <button
                   type="button"

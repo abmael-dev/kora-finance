@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useFinance } from '../context/FinanceContext'
 import {
   buildMonthKey,
@@ -17,6 +17,12 @@ export function MonthPickerModal({ open, onClose }: MonthPickerModalProps) {
   const { currentMonth, monthsData, setCurrentMonth } = useFinance()
   const { year: activeYear, month: activeMonth } = parseMonthKey(currentMonth)
   const [displayYear, setDisplayYear] = useState(activeYear)
+
+  useEffect(() => {
+    if (open) {
+      setDisplayYear(activeYear)
+    }
+  }, [open, activeYear])
 
   if (!open) return null
 
@@ -81,22 +87,20 @@ export function MonthPickerModal({ open, onClose }: MonthPickerModalProps) {
                   setCurrentMonth(mKey)
                   onClose()
                 }}
-                className={`relative h-11 rounded-2xl text-sm font-medium transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                  isSelected
+                className={`relative h-11 rounded-2xl text-sm font-medium transition-all cursor-pointer flex items-center justify-center gap-1.5 ${isSelected
                     ? 'bg-[#09090b] text-[#cfff04] dark:bg-[#cfff04] dark:text-[#09090b]'
                     : isToday
                       ? 'bg-[#f7f8fa] dark:bg-[#27272a] border border-[#09090b]/30 dark:border-[#cfff04]/50 text-[#09090b] dark:text-white'
                       : 'bg-[#f7f8fa] dark:bg-[#27272a]/70 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-[#27272a]'
-                }`}
+                  }`}
               >
                 <span>{getShortMonthNameByIndex(m)}</span>
                 {hasItems && (
                   <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      isSelected
+                    className={`w-1.5 h-1.5 rounded-full ${isSelected
                         ? 'bg-[#cfff04] dark:bg-[#09090b]'
                         : 'bg-[#7c9902] dark:bg-[#cfff04]'
-                    }`}
+                      }`}
                   />
                 )}
               </button>

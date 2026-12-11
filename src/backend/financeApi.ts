@@ -2,12 +2,16 @@ import type { AppSettings, Category, Expense, MonthKey } from '../types/finance'
 import {
   clampDayToMonth,
   compareMonthKeys,
-  formatCurrency,
   generateId,
+  getCurrentMonthKey,
   getMonthLabel,
+  isExpenseOverdue,
   parseMonthKey,
+  shiftMonthKey,
 } from '../utils/formatters'
 import { CompactLocalDb, type LocalDbSnapshot, type StorageLike } from './localDb'
+import { buildClosedMonthPdf } from './pdfGenerator'
+import { buildMonthlyEvolutionXlsx, type MonthlyEvolutionRow } from './xlsxGenerator'
 import {
   LIMITS,
   ValidationError,
@@ -21,11 +25,25 @@ import { parseVoiceTranscriptToExpense, type VoiceExpenseDraft } from './voicePa
 
 const RATE_LIMIT_WINDOW_MS = 10_000
 const RATE_LIMIT_MAX_MUTATIONS = 80
+// Enforces closed-month + 100% paid rule for PDF export
+const TEMP_UNLOCK_PDF_PREVIEW = false
 
 export interface StorageStats {
   bytes: number
   maxBytes: number
   formattedSize: string
+}
+
+export type EvolutionRangeMonths = 3 | 6 | 12
+
+const ALLOWED_EVOLUTION_RANGES: ReadonlySet<number> = new Set([3, 6, 12])
+
+export interface PdfExportStatus {
+  unlocked: boolean
+  monthEnded: boolean
+  hasExpenses: boolean
+  allPaid: boolean
+  reason?: string
 }
 
 export class FinanceBackendApi {
@@ -64,6 +82,7 @@ export class FinanceBackendApi {
       settings: { ...this.state.settings },
       categories: [...this.state.categories],
       monthsData: { ...this.state.monthsData },
+      skippedRecurring: { ...this.state.skippedRecurring },
     }
   }
 
@@ -83,10 +102,12 @@ export class FinanceBackendApi {
     rawInput: unknown
   ): { expense: Expense; snapshot: LocalDbSnapshot } {
     this.checkRateLimit()
-    const monthKey = assertValidMonthKey(monthKeyRaw)
+    assertValidMonthKey(monthKeyRaw)
     const validated = validateExpensePayload(rawInput, this.getValidCategoryIdSet())
+    // Always store expense in the month matching its actual dueDate (prevents date drift on reload)
+    const targetMonthKey = assertValidMonthKey(validated.dueDate.slice(0, 7))
 
-    const existing = this.state.monthsData[monthKey] ?? []
+    const existing = this.state.monthsData[targetMonthKey] ?? []
     if (existing.length >= LIMITS.MAX_EXPENSES_PER_MONTH) {
       throw new ValidationError(
         `Limite de ${LIMITS.MAX_EXPENSES_PER_MONTH} gastos por mês atingido.`
@@ -95,7 +116,7 @@ export class FinanceBackendApi {
 
     const expense: Expense = {
       id: generateId('exp'),
-      monthKey,
+      monthKey: targetMonthKey,
       name: validated.name,
       amount: validated.amount,
       categoryId: validated.categoryId,
@@ -112,7 +133,7 @@ export class FinanceBackendApi {
       ...this.state,
       monthsData: {
         ...this.state.monthsData,
-        [monthKey]: [...existing, expense],
+        [targetMonthKey]: [...existing, expense],
       },
     })
 
@@ -125,39 +146,56 @@ export class FinanceBackendApi {
     rawInput: unknown
   ): { expense: Expense; snapshot: LocalDbSnapshot } {
     this.checkRateLimit()
-    const monthKey = assertValidMonthKey(monthKeyRaw)
+    const sourceMonthKey = assertValidMonthKey(monthKeyRaw)
     const id = assertValidSafeId(idRaw, 'Gasto')
     const validated = validateExpensePayload(rawInput, this.getValidCategoryIdSet())
+    const targetMonthKey = assertValidMonthKey(validated.dueDate.slice(0, 7))
 
-    const existing = this.state.monthsData[monthKey] ?? []
-    let updatedExpense: Expense | null = null
-
-    const nextList = existing.map((item) => {
-      if (item.id !== id) return item
-      updatedExpense = {
-        ...item,
-        name: validated.name,
-        amount: validated.amount,
-        categoryId: validated.categoryId,
-        dueDate: validated.dueDate,
-        type: validated.type,
-        notes: validated.notes,
-        recurringGroupId:
-          validated.type === 'fixed' ? item.recurringGroupId ?? generateId('rec') : undefined,
-      }
-      return updatedExpense
-    })
-
-    if (!updatedExpense) {
+    const existingSource = this.state.monthsData[sourceMonthKey] ?? []
+    const original = existingSource.find((item) => item.id === id)
+    if (!original) {
       throw new ValidationError('Gasto não encontrado.')
+    }
+
+    const updatedExpense: Expense = {
+      ...original,
+      monthKey: targetMonthKey,
+      name: validated.name,
+      amount: validated.amount,
+      categoryId: validated.categoryId,
+      dueDate: validated.dueDate,
+      type: validated.type,
+      notes: validated.notes,
+      recurringGroupId:
+        validated.type === 'fixed'
+          ? original.recurringGroupId ?? generateId('rec')
+          : undefined,
+    }
+
+    const nextMonths = { ...this.state.monthsData }
+    if (sourceMonthKey === targetMonthKey) {
+      nextMonths[sourceMonthKey] = existingSource.map((item) =>
+        item.id === id ? updatedExpense : item
+      )
+    } else {
+      const targetExisting = nextMonths[targetMonthKey] ?? []
+      if (targetExisting.length >= LIMITS.MAX_EXPENSES_PER_MONTH) {
+        throw new ValidationError(
+          `Limite de ${LIMITS.MAX_EXPENSES_PER_MONTH} gastos por mês atingido.`
+        )
+      }
+      const remainingSource = existingSource.filter((item) => item.id !== id)
+      if (remainingSource.length > 0) {
+        nextMonths[sourceMonthKey] = remainingSource
+      } else {
+        delete nextMonths[sourceMonthKey]
+      }
+      nextMonths[targetMonthKey] = [...targetExisting, updatedExpense]
     }
 
     const snapshot = this.commit({
       ...this.state,
-      monthsData: {
-        ...this.state.monthsData,
-        [monthKey]: nextList,
-      },
+      monthsData: nextMonths,
     })
 
     return { expense: updatedExpense, snapshot }
@@ -239,9 +277,19 @@ export class FinanceBackendApi {
       delete nextMonths[monthKey]
     }
 
+    // Prevent deleted fixed expenses from resurrecting when revisiting this month
+    const nextSkipped = { ...this.state.skippedRecurring }
+    if (target.type === 'fixed' && target.recurringGroupId) {
+      const currentSkipped = nextSkipped[monthKey] ?? []
+      if (!currentSkipped.includes(target.recurringGroupId)) {
+        nextSkipped[monthKey] = [...currentSkipped, target.recurringGroupId]
+      }
+    }
+
     const snapshot = this.commit({
       ...this.state,
       monthsData: nextMonths,
+      skippedRecurring: nextSkipped,
     })
 
     return { deleted: target, snapshot }
@@ -253,12 +301,24 @@ export class FinanceBackendApi {
     if (existing.some((e) => e.id === expense.id)) {
       return this.getSnapshot()
     }
+
+    const nextSkipped = { ...this.state.skippedRecurring }
+    if (expense.recurringGroupId && nextSkipped[monthKey]) {
+      const filtered = nextSkipped[monthKey].filter((g) => g !== expense.recurringGroupId)
+      if (filtered.length > 0) {
+        nextSkipped[monthKey] = filtered
+      } else {
+        delete nextSkipped[monthKey]
+      }
+    }
+
     return this.commit({
       ...this.state,
       monthsData: {
         ...this.state.monthsData,
         [monthKey]: [...existing, expense],
       },
+      skippedRecurring: nextSkipped,
     })
   }
 
@@ -271,14 +331,38 @@ export class FinanceBackendApi {
     const id = assertValidSafeId(idRaw, 'Gasto')
 
     const existing = this.state.monthsData[monthKey] ?? []
+    if (existing.length >= LIMITS.MAX_EXPENSES_PER_MONTH) {
+      throw new ValidationError(
+        `Limite de ${LIMITS.MAX_EXPENSES_PER_MONTH} gastos por mês atingido.`
+      )
+    }
+
     const target = existing.find((e) => e.id === id)
     if (!target) {
       throw new ValidationError('Gasto não encontrado.')
     }
 
-    const suffix = ' (cópia)'
-    const maxBaseLen = LIMITS.MAX_EXPENSE_NAME_LENGTH - suffix.length
-    const copyName = `${target.name.slice(0, maxBaseLen)}${suffix}`
+    // Strip existing copy suffix "(cópia)" or "(2)" to avoid stacking "(cópia) (cópia)"
+    const baseName = target.name
+      .replace(/(?:\s*\((?:cópia|\d+)\))+$/i, '')
+      .trim() || target.name
+
+    const existingNames = new Set(existing.map((e) => e.name.toLowerCase()))
+    let copyNumber = 2
+    let copyName = ''
+    while (copyNumber < 100) {
+      const suffix = ` (${copyNumber})`
+      const maxBaseLen = Math.max(1, LIMITS.MAX_EXPENSE_NAME_LENGTH - suffix.length)
+      const candidate = `${baseName.slice(0, maxBaseLen).trim()}${suffix}`
+      if (!existingNames.has(candidate.toLowerCase())) {
+        copyName = candidate
+        break
+      }
+      copyNumber += 1
+    }
+    if (!copyName) {
+      copyName = baseName.slice(0, LIMITS.MAX_EXPENSE_NAME_LENGTH)
+    }
 
     const copy: Expense = {
       ...target,
@@ -308,6 +392,7 @@ export class FinanceBackendApi {
     const existingGroupIds = new Set(
       existing.map((e) => e.recurringGroupId).filter(Boolean) as string[]
     )
+    const skippedGroupIds = new Set(this.state.skippedRecurring[targetMonth] ?? [])
 
     const earlierKeys = Object.keys(allMonths)
       .filter((k) => compareMonthKeys(k, targetMonth) < 0)
@@ -329,7 +414,7 @@ export class FinanceBackendApi {
     const toAdd: Expense[] = []
 
     latestByGroup.forEach((sourceExp, groupId) => {
-      if (existingGroupIds.has(groupId)) return
+      if (existingGroupIds.has(groupId) || skippedGroupIds.has(groupId)) return
       const dayPart = Number(sourceExp.dueDate.split('-')[2]) || 10
       const nextDueDate = clampDayToMonth(year, month, dayPart)
       toAdd.push({
@@ -451,6 +536,7 @@ export class FinanceBackendApi {
     return this.commit({
       ...this.state,
       monthsData: {},
+      skippedRecurring: {},
     })
   }
 
@@ -466,8 +552,99 @@ export class FinanceBackendApi {
   private escapeCsvCell(raw: string): string {
     // Neutralize CSV formula injection (=, +, -, @, tab, CR)
     const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
-    const escaped = safe.replace(/"/g, '""')
-    return `"${escaped}"`
+    if (/[";\r\n]/.test(safe)) {
+      return `"${safe.replace(/"/g, '""')}"`
+    }
+    return safe
+  }
+
+  private formatCsvNumber(value: number): string {
+    const fixed = value.toFixed(2)
+    return this.state.settings.currency === 'USD' ? fixed : fixed.replace('.', ',')
+  }
+
+  getPdfSelectableMonths(currentMonthOverride?: MonthKey): MonthKey[] {
+    const activeCurrentMonth = currentMonthOverride ?? getCurrentMonthKey()
+    return [
+      shiftMonthKey(activeCurrentMonth, -2),
+      shiftMonthKey(activeCurrentMonth, -1),
+      activeCurrentMonth,
+    ]
+  }
+
+  getPdfExportStatus(monthKeyRaw: unknown, currentMonthOverride?: MonthKey): PdfExportStatus {
+    const monthKey = assertValidMonthKey(monthKeyRaw)
+    const activeCurrentMonth = currentMonthOverride ?? getCurrentMonthKey()
+    const allowedPdfMonths = this.getPdfSelectableMonths(activeCurrentMonth)
+    if (!allowedPdfMonths.includes(monthKey)) {
+      return {
+        unlocked: false,
+        monthEnded: compareMonthKeys(monthKey, activeCurrentMonth) < 0,
+        hasExpenses: false,
+        allPaid: false,
+        reason: 'O PDF está disponível apenas para o mês atual e os 2 meses anteriores.',
+      }
+    }
+
+    const list = this.state.monthsData[monthKey] ?? []
+    const hasExpenses = list.length > 0
+    const allPaid = hasExpenses && list.every((e) => e.paid)
+    const monthEnded = compareMonthKeys(monthKey, activeCurrentMonth) < 0
+    const unlocked = TEMP_UNLOCK_PDF_PREVIEW ? hasExpenses : monthEnded && allPaid
+
+    let reason: string | undefined
+    if (!hasExpenses) {
+      reason = 'Nenhum gasto registrado neste mês.'
+    } else if (!monthEnded && !allPaid) {
+      reason = 'Liberado quando o mês acabar e todas as contas estiverem pagas.'
+    } else if (!monthEnded) {
+      reason = 'Disponível assim que este mês encerrar.'
+    } else if (!allPaid) {
+      reason = 'Marque todas as contas deste mês como pagas para liberar o PDF.'
+    }
+
+    return { unlocked, monthEnded, hasExpenses, allPaid, reason }
+  }
+
+  exportClosedMonthPdf(
+    monthKeyRaw: unknown,
+    currentMonthOverride?: MonthKey
+  ): { filename: string; bytes: Uint8Array } {
+    this.checkRateLimit()
+    const monthKey = assertValidMonthKey(monthKeyRaw)
+    const status = this.getPdfExportStatus(monthKey, currentMonthOverride)
+
+    if (!status.unlocked) {
+      throw new ValidationError(
+        status.reason ?? 'PDF disponível apenas após o fim do mês com tudo pago.'
+      )
+    }
+
+    const categoryMap = new Map(this.state.categories.map((c) => [c.id, c.name]))
+    const list = [...(this.state.monthsData[monthKey] ?? [])].sort((a, b) =>
+      b.dueDate.localeCompare(a.dueDate)
+    )
+    const totalPaid = list.reduce((sum, e) => sum + e.amount, 0)
+    const now = new Date()
+    const generatedAtLabel = `${String(now.getDate()).padStart(2, '0')}/${String(
+      now.getMonth() + 1
+    ).padStart(2, '0')}/${now.getFullYear()}`
+
+    const bytes = buildClosedMonthPdf({
+      monthLabel: getMonthLabel(monthKey),
+      generatedAtLabel,
+      currency: this.state.settings.currency,
+      totalPaid,
+      expenses: list.map((expense) => ({
+        expense,
+        categoryName: categoryMap.get(expense.categoryId) ?? 'Outros',
+      })),
+    })
+
+    return {
+      filename: `kora-extrato-fechado-${monthKey}.pdf`,
+      bytes,
+    }
   }
 
   exportStatementCsv(monthKeyRaw?: unknown): { filename: string; content: string } {
@@ -481,27 +658,25 @@ export class FinanceBackendApi {
           .filter((k) => (this.state.monthsData[k]?.length ?? 0) > 0)
           .sort(compareMonthKeys)
 
-    const rows: string[][] = [
-      ['Mês', 'Vencimento', 'Nome', 'Categoria', 'Tipo', 'Status', 'Valor', 'Observação'],
-    ]
+    const allExpenses = monthKeys
+      .flatMap((mKey) => this.state.monthsData[mKey] ?? [])
+      .sort((a, b) => b.dueDate.localeCompare(a.dueDate))
 
-    for (const mKey of monthKeys) {
-      const list = [...(this.state.monthsData[mKey] ?? [])].sort((a, b) =>
-        a.dueDate.localeCompare(b.dueDate)
-      )
-      const monthLabel = getMonthLabel(mKey)
-      for (const exp of list) {
-        rows.push([
-          monthLabel,
-          exp.dueDate,
-          exp.name,
-          categoryMap.get(exp.categoryId) ?? 'Outros',
-          exp.type === 'fixed' ? 'Fixo mensal' : 'Variável',
-          exp.paid ? 'Pago' : 'Pendente',
-          formatCurrency(exp.amount, this.state.settings.currency),
-          exp.notes ?? '',
-        ])
-      }
+    const rows: string[][] = [['vencimento', 'titulo', 'categoria', 'status', 'valor']]
+
+    for (const exp of allExpenses) {
+      const statusLabel = exp.paid
+        ? 'Pago'
+        : isExpenseOverdue(exp)
+          ? 'Vencido'
+          : 'Pendente'
+      rows.push([
+        exp.dueDate,
+        exp.name,
+        categoryMap.get(exp.categoryId) ?? 'Outros',
+        statusLabel,
+        this.formatCsvNumber(exp.amount),
+      ])
     }
 
     const csvBody = rows
@@ -514,36 +689,68 @@ export class FinanceBackendApi {
     }
   }
 
+  exportMonthlyEvolutionXlsx(
+    rangeMonthsRaw: unknown = 6,
+    currentMonthOverride?: MonthKey
+  ): { filename: string; bytes: Uint8Array } {
+    this.checkRateLimit()
+    if (typeof rangeMonthsRaw !== 'number' || !ALLOWED_EVOLUTION_RANGES.has(rangeMonthsRaw)) {
+      throw new ValidationError('Período inválido. Escolha 3, 6 ou 12 meses.')
+    }
+    const rangeMonths = rangeMonthsRaw as EvolutionRangeMonths
+    const endMonth = currentMonthOverride ?? getCurrentMonthKey()
+
+    const keys: MonthKey[] = []
+    for (let i = rangeMonths - 1; i >= 0; i--) {
+      keys.push(shiftMonthKey(endMonth, -i))
+    }
+
+    const rows: MonthlyEvolutionRow[] = keys.map((mKey) => {
+      const list = this.state.monthsData[mKey] ?? []
+      let planned = 0
+      let paid = 0
+      for (const e of list) {
+        planned += e.amount
+        if (e.paid) paid += e.amount
+      }
+      const pending = Math.max(0, planned - paid)
+      const progressRatio = planned > 0 ? Math.min(1, paid / planned) : 0
+      return {
+        monthLabel: getMonthLabel(mKey),
+        planned,
+        paid,
+        pending,
+        progressRatio,
+      }
+    })
+
+    const bytes = buildMonthlyEvolutionXlsx(
+      rows,
+      this.state.settings.currency,
+      `${rangeMonths} meses`
+    )
+    return {
+      filename: `kora-evolucao-${rangeMonths}m.xlsx`,
+      bytes,
+    }
+  }
+
   exportMonthlyEvolutionCsv(): { filename: string; content: string } {
     const keys = Object.keys(this.state.monthsData)
       .filter((k) => (this.state.monthsData[k]?.length ?? 0) > 0)
       .sort(compareMonthKeys)
 
-    const rows: string[][] = [
-      [
-        'Mês',
-        'Previsto',
-        'Pago',
-        'Pendente',
-        'Total de Itens',
-        'Itens Pagos',
-        'Progresso (%)',
-        'Variação (%)',
-      ],
-    ]
+    const rows: string[][] = [['mes', 'previsto', 'pago', 'pendente', 'progresso']]
 
-    let prevPlanned = 0
     for (const mKey of keys) {
       const list = this.state.monthsData[mKey] ?? []
       let planned = 0
       let paid = 0
-      let paidCount = 0
 
       for (const e of list) {
         planned += e.amount
         if (e.paid) {
           paid += e.amount
-          paidCount += 1
         }
       }
 
@@ -554,21 +761,13 @@ export class FinanceBackendApi {
           : paid >= planned
             ? 100
             : Math.min(99, Math.round((paid / planned) * 100))
-      const variation =
-        prevPlanned > 0
-          ? `${Math.round(((planned - prevPlanned) / prevPlanned) * 100)}%`
-          : '—'
-      prevPlanned = planned
 
       rows.push([
-        getMonthLabel(mKey),
-        formatCurrency(planned, this.state.settings.currency),
-        formatCurrency(paid, this.state.settings.currency),
-        formatCurrency(pending, this.state.settings.currency),
-        String(list.length),
-        String(paidCount),
+        mKey,
+        this.formatCsvNumber(planned),
+        this.formatCsvNumber(paid),
+        this.formatCsvNumber(pending),
         `${progress}%`,
-        variation,
       ])
     }
 

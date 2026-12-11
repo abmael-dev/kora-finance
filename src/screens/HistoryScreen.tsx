@@ -4,19 +4,22 @@ import {
   BarChart3,
   ChevronRight,
   Download,
-  FileSpreadsheet,
   TrendingUp,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { EvolutionRangeMonths } from '../backend/financeApi'
 import { CategoryIcon } from '../components/CategoryIcon'
+import { ExportModal } from '../components/ExportModal'
 import { useFinance } from '../context/FinanceContext'
 import type { MonthKey } from '../types/finance'
 import {
   compareMonthKeys,
   formatCompactCurrency,
   formatCurrency,
+  getCurrentMonthKey,
   getMonthLabel,
   getShortMonthLabel,
+  shiftMonthKey,
 } from '../utils/formatters'
 
 interface HistoryScreenProps {
@@ -35,15 +38,18 @@ interface MonthStat {
 }
 
 export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
-  const {
-    monthsData,
-    currentMonth,
-    categories,
-    settings,
-    exportStatement,
-    exportMonthlyEvolution,
-  } = useFinance()
+  const { monthsData, currentMonth, categories, settings } = useFinance()
   const [selectedChartMonth, setSelectedChartMonth] = useState<MonthKey | null>(null)
+  const [evolutionRange, setEvolutionRange] = useState<EvolutionRangeMonths>(6)
+  const [exportModalOpen, setExportModalOpen] = useState(false)
+  const chartScrollRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const el = chartScrollRef.current
+    if (el) {
+      el.scrollLeft = el.scrollWidth
+    }
+  }, [evolutionRange])
 
   const monthlyStats = useMemo<MonthStat[]>(() => {
     const keys = Object.keys(monthsData)
@@ -90,7 +96,29 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
     })
   }, [monthsData])
 
-  const chartMonths = useMemo(() => monthlyStats.slice(-6), [monthlyStats])
+  const chartMonths = useMemo<MonthStat[]>(() => {
+    const endMonth = getCurrentMonthKey()
+    const statsMap = new Map(monthlyStats.map((m) => [m.monthKey, m]))
+    const result: MonthStat[] = []
+    for (let i = evolutionRange - 1; i >= 0; i--) {
+      const mKey = shiftMonthKey(endMonth, -i)
+      const existing = statsMap.get(mKey)
+      result.push(
+        existing ?? {
+          monthKey: mKey,
+          planned: 0,
+          paid: 0,
+          pending: 0,
+          totalCount: 0,
+          paidCount: 0,
+          progress: 0,
+          variationPct: null,
+        }
+      )
+    }
+    return result
+  }, [monthlyStats, evolutionRange])
+
   const maxVal = useMemo(
     () => Math.max(...chartMonths.map((m) => m.planned), 1),
     [chartMonths]
@@ -109,10 +137,16 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
   }, [chartMonths, selectedChartMonth, currentMonth])
 
   const avgMonthly = useMemo(() => {
-    if (monthlyStats.length === 0) return 0
-    const sum = monthlyStats.reduce((acc, m) => acc + m.planned, 0)
-    return sum / monthlyStats.length
-  }, [monthlyStats])
+    const withData = chartMonths.filter((m) => m.planned > 0)
+    if (withData.length === 0) return 0
+    const sum = withData.reduce((acc, m) => acc + m.planned, 0)
+    return sum / withData.length
+  }, [chartMonths])
+
+  const periodComparisonMonths = useMemo(
+    () => chartMonths.filter((m) => m.totalCount > 0).reverse(),
+    [chartMonths]
+  )
 
   // Category breakdown for the selected/active month
   const categoryBreakdown = useMemo(() => {
@@ -161,13 +195,25 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
 
   return (
     <div className="space-y-5">
-      <header>
-        <h1 className="text-[28px] font-medium tracking-tight-display text-[#09090b] dark:text-white">
-          Histórico
-        </h1>
-        <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">
-          Evolução mensal e comparativo de pagamentos.
-        </p>
+      <header className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-[28px] font-medium tracking-tight-display text-[#09090b] dark:text-white">
+            Histórico
+          </h1>
+          <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Evolução mensal e comparativo de pagamentos.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setExportModalOpen(true)}
+          aria-label="Abrir tela de exportação"
+          className="shrink-0 mt-1 inline-flex items-center gap-1.5 h-10 px-3.5 rounded-full bg-[#09090b] hover:bg-[#cfff04] text-white hover:text-[#09090b] dark:bg-[#18181b] dark:text-white dark:border dark:border-[#27272a] dark:hover:border-[#cfff04] dark:hover:text-[#cfff04] text-xs font-semibold transition-colors cursor-pointer"
+        >
+          <Download className="w-4 h-4" />
+          <span>Exportar</span>
+        </button>
       </header>
 
       {/* Top KPI Row */}
@@ -180,7 +226,7 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
             {formatCurrency(avgMonthly, settings.currency)}
           </p>
           <p className="text-[11px] text-zinc-400 mt-0.5 tabular-nums">
-            Últimos {monthlyStats.length} {monthlyStats.length === 1 ? 'mês' : 'meses'}
+            Últimos {evolutionRange} meses
           </p>
         </div>
 
@@ -197,32 +243,9 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
         </div>
       </div>
 
-      {/* Export Actions (Statement + Monthly Evolution) */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <button
-          type="button"
-          onClick={() => exportStatement(activeStat?.monthKey)}
-          className="flex items-center justify-center gap-2 h-11 px-3 rounded-2xl bg-white dark:bg-[#18181b] border border-black/10 dark:border-[#27272a] hover:border-[#09090b] dark:hover:border-[#cfff04] text-xs font-semibold text-[#09090b] dark:text-white transition-colors cursor-pointer"
-        >
-          <FileSpreadsheet className="w-3.5 h-3.5 text-[#7c9902] dark:text-[#cfff04] shrink-0" />
-          <span className="truncate">
-            Extrato {activeStat ? `(${getShortMonthLabel(activeStat.monthKey)})` : ''}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={exportMonthlyEvolution}
-          className="flex items-center justify-center gap-2 h-11 px-3 rounded-2xl bg-white dark:bg-[#18181b] border border-black/10 dark:border-[#27272a] hover:border-[#09090b] dark:hover:border-[#cfff04] text-xs font-semibold text-[#09090b] dark:text-white transition-colors cursor-pointer"
-        >
-          <Download className="w-3.5 h-3.5 text-[#7c9902] dark:text-[#cfff04] shrink-0" />
-          <span className="truncate">Evolução mensal</span>
-        </button>
-      </div>
-
       {/* Interactive Monthly Evolution Chart (Obsidian Showcase) */}
       <section className="rounded-3xl bg-[#09090b] dark:bg-[#18181b] text-white p-5 border border-black/10 dark:border-[#27272a]">
-        <div className="flex items-center justify-between gap-2 mb-5">
+        <div className="flex items-center justify-between gap-2 mb-3.5">
           <div>
             <p className="text-xs font-medium text-zinc-400 flex items-center gap-1.5">
               <TrendingUp className="w-3.5 h-3.5 text-[#cfff04]" />
@@ -244,60 +267,89 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
           </div>
         </div>
 
-        {/* Bar chart */}
-        <div className="grid gap-2.5 items-end h-44 pt-4" style={{ gridTemplateColumns: `repeat(${chartMonths.length}, minmax(0, 1fr))` }}>
-          {chartMonths.map((item) => {
-            const isSelected = activeStat?.monthKey === item.monthKey
-            const plannedHeight = Math.max(10, Math.round((item.planned / maxVal) * 100))
-            const paidHeight = Math.round((item.paid / maxVal) * 100)
-
+        {/* Period Filter (3M / 6M / 12M) */}
+        <div className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] p-1 mb-4">
+          {([3, 6, 12] as EvolutionRangeMonths[]).map((months) => {
+            const active = evolutionRange === months
             return (
               <button
-                key={item.monthKey}
+                key={months}
                 type="button"
-                onClick={() => setSelectedChartMonth(item.monthKey)}
-                className="group flex flex-col items-center h-full justify-end gap-2 cursor-pointer focus:outline-none"
+                onClick={() => setEvolutionRange(months)}
+                className={`h-7 px-3 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#cfff04] text-[#09090b]'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
               >
-                <span
-                  className={`text-[10px] font-medium tabular-nums transition-colors ${
-                    isSelected ? 'text-[#cfff04]' : 'text-zinc-500 group-hover:text-zinc-300'
-                  }`}
-                >
-                  {formatCompactCurrency(item.planned, settings.currency)}
-                </span>
-
-                <div className="relative w-full max-w-[40px] h-28 flex items-end justify-center">
-                  {/* Planned bar (background) */}
-                  <div
-                    className={`relative w-full rounded-xl overflow-hidden transition-all duration-300 ${
-                      isSelected
-                        ? 'bg-white/22 ring-1 ring-[#cfff04]/70'
-                        : 'bg-white/10 group-hover:bg-white/16'
-                    }`}
-                    style={{ height: `${plannedHeight}%` }}
-                  >
-                    {/* Paid overlay bar */}
-                    <div
-                      className={`absolute bottom-0 left-0 right-0 rounded-xl transition-all duration-500 ${
-                        isSelected ? 'bg-[#cfff04]' : 'bg-[#cfff04]/70 group-hover:bg-[#cfff04]/90'
-                      }`}
-                      style={{
-                        height: `${item.planned > 0 ? Math.round((paidHeight / plannedHeight) * 100) : 0}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <span
-                  className={`text-[11px] font-medium transition-colors ${
-                    isSelected ? 'text-white' : 'text-zinc-500 group-hover:text-zinc-300'
-                  }`}
-                >
-                  {getShortMonthLabel(item.monthKey)}
-                </span>
+                {months} meses
               </button>
             )
           })}
+        </div>
+
+        {/* Bar chart */}
+        <div ref={chartScrollRef} className="overflow-x-auto no-scrollbar">
+          <div
+            className={`grid items-end h-44 pt-4 ${evolutionRange === 12 ? 'gap-1.5' : 'gap-2'}`}
+            style={{
+              gridTemplateColumns: `repeat(${chartMonths.length}, minmax(${evolutionRange === 12 ? '34px' : '0px'}, 1fr))`,
+            }}
+          >
+            {chartMonths.map((item) => {
+              const isSelected = activeStat?.monthKey === item.monthKey
+              const plannedHeight =
+                item.planned > 0 ? Math.max(10, Math.round((item.planned / maxVal) * 100)) : 4
+              const paidHeight = item.planned > 0 ? Math.round((item.paid / maxVal) * 100) : 0
+
+              return (
+                <button
+                  key={item.monthKey}
+                  type="button"
+                  onClick={() => setSelectedChartMonth(item.monthKey)}
+                  className="group flex flex-col items-center h-full justify-end gap-2 cursor-pointer focus:outline-none"
+                >
+                  <span
+                    className={`text-[10px] font-medium tabular-nums transition-colors ${
+                      isSelected ? 'text-[#cfff04]' : 'text-zinc-500 group-hover:text-zinc-300'
+                    }`}
+                  >
+                    {item.planned > 0 ? formatCompactCurrency(item.planned, settings.currency) : '—'}
+                  </span>
+
+                  <div className="relative w-full max-w-[40px] h-28 flex items-end justify-center">
+                    {/* Planned bar (background) */}
+                    <div
+                      className={`relative w-full rounded-xl overflow-hidden transition-all duration-300 ${
+                        isSelected
+                          ? 'bg-white/22 ring-1 ring-[#cfff04]/70'
+                          : 'bg-white/10 group-hover:bg-white/16'
+                      }`}
+                      style={{ height: `${plannedHeight}%` }}
+                    >
+                      {/* Paid overlay bar */}
+                      <div
+                        className={`absolute bottom-0 left-0 right-0 rounded-xl transition-all duration-500 ${
+                          isSelected ? 'bg-[#cfff04]' : 'bg-[#cfff04]/70 group-hover:bg-[#cfff04]/90'
+                        }`}
+                        style={{
+                          height: `${item.planned > 0 ? Math.round((paidHeight / plannedHeight) * 100) : 0}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <span
+                    className={`text-[11px] font-medium transition-colors ${
+                      isSelected ? 'text-white' : 'text-zinc-500 group-hover:text-zinc-300'
+                    }`}
+                  >
+                    {getShortMonthLabel(item.monthKey)}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
         </div>
       </section>
 
@@ -313,13 +365,10 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
                 <div className="flex items-center justify-between text-xs">
                   <span className="inline-flex items-center gap-2 font-medium text-[#09090b] dark:text-zinc-100">
                     <span
-                      className="w-6 h-6 rounded-lg flex items-center justify-center"
-                      style={{
-                        backgroundColor: `${category.color}20`,
-                        color: category.color,
-                      }}
+                      className="inline-flex items-center justify-center shrink-0"
+                      style={{ color: category.color }}
                     >
-                      <CategoryIcon name={category.icon} className="w-3.5 h-3.5" />
+                      <CategoryIcon name={category.icon} className="w-4 h-4" />
                     </span>
                     <span>{category.name}</span>
                   </span>
@@ -340,12 +389,17 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
         </section>
       )}
 
-      {/* Month-by-Month Comparison List */}
+      {/* Month-by-Month Comparison List (respects 3M / 6M / 12M filter) */}
       <section className="space-y-2.5">
-        <h2 className="text-sm font-semibold text-[#09090b] dark:text-white px-1">
-          Comparativo por mês
-        </h2>
-        {[...monthlyStats].reverse().map((stat) => {
+        <div className="flex items-center justify-between px-1">
+          <h2 className="text-sm font-semibold text-[#09090b] dark:text-white">
+            Comparativo por mês
+          </h2>
+          <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
+            Últimos {evolutionRange} meses
+          </span>
+        </div>
+        {periodComparisonMonths.map((stat) => {
           const isCurrent = stat.monthKey === currentMonth
           return (
             <button
@@ -407,6 +461,16 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
           )
         })}
       </section>
+
+      {activeStat && (
+        <ExportModal
+          open={exportModalOpen}
+          initialMonth={activeStat.monthKey}
+          availableMonths={monthlyStats.map((m) => m.monthKey)}
+          initialEvolutionRange={evolutionRange}
+          onClose={() => setExportModalOpen(false)}
+        />
+      )}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { LIMITS } from '../backend/validators'
 import {
   CATEGORY_COLOR_SWATCHES,
   CATEGORY_ICON_OPTIONS,
@@ -59,21 +60,20 @@ export function CategoriesScreen() {
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!name.trim()) return
+    const trimmedName = name.trim()
+    if (!trimmedName) return
 
     const payload = {
-      name: name.trim(),
-      description: description.trim() || undefined,
+      name: trimmedName.slice(0, LIMITS.MAX_CATEGORY_NAME_LENGTH),
+      description: description.trim().slice(0, LIMITS.MAX_CATEGORY_DESC_LENGTH) || undefined,
       color,
       icon,
     }
 
-    if (editing) {
-      updateCategory(editing.id, payload)
-    } else {
-      addCategory(payload)
+    const ok = editing ? updateCategory(editing.id, payload) : addCategory(payload) !== null
+    if (ok) {
+      setModalOpen(false)
     }
-    setModalOpen(false)
   }
 
   return (
@@ -112,28 +112,22 @@ export function CategoriesScreen() {
               }}
             >
               <div className="flex items-center gap-3.5">
-                {/* Rounded square icon badge */}
+                {/* Clean colored category icon */}
                 <div
-                  className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-white shadow-sm"
-                  style={{ backgroundColor: cat.color }}
+                  className="flex items-center justify-center shrink-0"
+                  style={{ color: cat.color }}
                 >
                   <CategoryIcon name={cat.icon} className="w-5 h-5" />
                 </div>
 
-                {/* Title, count pill & description */}
+                {/* Title, count & description */}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <h3 className="text-[15px] font-semibold text-[#09090b] dark:text-white truncate">
                       {cat.name}
                     </h3>
-                    <span
-                      className="rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums"
-                      style={{
-                        backgroundColor: `${cat.color}26`,
-                        color: settings.theme === 'dark' ? cat.color : '#09090b',
-                      }}
-                    >
-                      {stat.count}
+                    <span className="text-xs font-medium text-zinc-400 dark:text-zinc-500 tabular-nums">
+                      ({stat.count})
                     </span>
                   </div>
                   <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate mt-0.5">
@@ -209,8 +203,8 @@ export function CategoriesScreen() {
                 }}
               >
                 <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0"
-                  style={{ backgroundColor: color }}
+                  className="flex items-center justify-center shrink-0"
+                  style={{ color }}
                 >
                   <CategoryIcon name={icon} className="w-5 h-5" />
                 </div>
@@ -225,13 +219,19 @@ export function CategoriesScreen() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-                  Nome
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    Nome
+                  </label>
+                  <span className="text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums">
+                    {name.length}/{LIMITS.MAX_CATEGORY_NAME_LENGTH}
+                  </span>
+                </div>
                 <input
                   type="text"
+                  maxLength={LIMITS.MAX_CATEGORY_NAME_LENGTH}
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => setName(e.target.value.slice(0, LIMITS.MAX_CATEGORY_NAME_LENGTH))}
                   placeholder="Ex.: Pets, Investimentos, Viagens..."
                   autoFocus
                   required
@@ -240,13 +240,21 @@ export function CategoriesScreen() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-                  Descrição <span className="text-zinc-400">(opcional)</span>
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    Descrição <span className="text-zinc-400">(opcional)</span>
+                  </label>
+                  <span className="text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums">
+                    {description.length}/{LIMITS.MAX_CATEGORY_DESC_LENGTH}
+                  </span>
+                </div>
                 <input
                   type="text"
+                  maxLength={LIMITS.MAX_CATEGORY_DESC_LENGTH}
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={(e) =>
+                    setDescription(e.target.value.slice(0, LIMITS.MAX_CATEGORY_DESC_LENGTH))
+                  }
                   placeholder="Ex.: Ração, veterinário e banho"
                   className="w-full h-11 rounded-2xl bg-[#f7f8fa] dark:bg-[#27272a] border border-black/10 dark:border-white/10 px-4 text-sm text-[#09090b] dark:text-white focus:outline-none focus:border-[#09090b] dark:focus:border-[#cfff04]"
                 />
