@@ -1,64 +1,112 @@
-import {
-  Check,
-  Database,
-  Download,
-  Moon,
-  Sun,
-  Trash2,
-} from 'lucide-react'
-import { useState } from 'react'
+import { Check, Moon, Sun } from 'lucide-react'
 import { useFinance } from '../context/FinanceContext'
-import type { CurrencyCode } from '../types/finance'
+import type { CurrencyCode, LanguageCode } from '../types/finance'
 import { formatCurrency } from '../utils/formatters'
 
 const CURRENCY_OPTIONS: Array<{
   code: CurrencyCode
-  name: string
   symbol: string
   sample: string
 }> = [
-  { code: 'BRL', name: 'Real Brasileiro', symbol: 'R$', sample: formatCurrency(1234.56, 'BRL') },
-  { code: 'USD', name: 'Dólar Americano', symbol: '$', sample: formatCurrency(1234.56, 'USD') },
-  { code: 'EUR', name: 'Euro', symbol: '€', sample: formatCurrency(1234.56, 'EUR') },
+  { code: 'BRL', symbol: 'R$', sample: formatCurrency(1234.56, 'BRL') },
+  { code: 'USD', symbol: '$', sample: formatCurrency(1234.56, 'USD') },
+  { code: 'EUR', symbol: '€', sample: formatCurrency(1234.56, 'EUR') },
 ]
 
-export function SettingsScreen() {
-  const {
-    settings,
-    monthsData,
-    storageStats,
-    updateSettings,
-    clearAllData,
-    exportBackup,
-  } = useFinance()
+const LANGUAGE_OPTIONS: Array<{
+  code: LanguageCode
+  name: string
+  nativeHint: string
+}> = [
+  { code: 'pt', name: 'Português', nativeHint: 'Brasil' },
+  { code: 'en', name: 'English', nativeHint: 'United States' },
+  { code: 'es', name: 'Español', nativeHint: 'España' },
+]
 
-  const [confirmClear, setConfirmClear] = useState(false)
+function LanguageFlag({ code }: { code: LanguageCode }) {
+  if (code === 'pt') {
+    // Brazil flag
+    return (
+      <svg viewBox="0 0 28 20" className="w-7 h-5 rounded-[4px] shrink-0" aria-hidden="true">
+        <rect width="28" height="20" fill="#009c3b" />
+        <polygon points="14,2.5 25,10 14,17.5 3,10" fill="#ffdf00" />
+        <circle cx="14" cy="10" r="4.2" fill="#002776" />
+        <path
+          d="M10.2,9.2 C12.5,8.2 15.8,8.7 18,10.5"
+          fill="none"
+          stroke="#ffffff"
+          strokeWidth="0.9"
+          strokeLinecap="round"
+        />
+      </svg>
+    )
+  }
 
-  const totalMonthsStored = Object.keys(monthsData).filter(
-    (k) => (monthsData[k]?.length ?? 0) > 0
-  ).length
-  const totalExpensesStored = Object.values(monthsData).reduce(
-    (acc, list) => acc + list.length,
-    0
+  if (code === 'en') {
+    // United States flag
+    return (
+      <svg viewBox="0 0 28 20" className="w-7 h-5 rounded-[4px] shrink-0" aria-hidden="true">
+        <rect width="28" height="20" fill="#ffffff" />
+        <rect y="0" width="28" height="2" fill="#b22234" />
+        <rect y="4" width="28" height="2" fill="#b22234" />
+        <rect y="8" width="28" height="2" fill="#b22234" />
+        <rect y="12" width="28" height="2" fill="#b22234" />
+        <rect y="16" width="28" height="2" fill="#b22234" />
+        <rect y="18.5" width="28" height="1.5" fill="#b22234" />
+        <rect width="12.5" height="10.8" fill="#3c3b6e" />
+        <g fill="#ffffff">
+          <circle cx="2.5" cy="2.3" r="0.7" />
+          <circle cx="5.2" cy="2.3" r="0.7" />
+          <circle cx="7.9" cy="2.3" r="0.7" />
+          <circle cx="10.4" cy="2.3" r="0.7" />
+          <circle cx="3.8" cy="4.4" r="0.7" />
+          <circle cx="6.5" cy="4.4" r="0.7" />
+          <circle cx="9.2" cy="4.4" r="0.7" />
+          <circle cx="2.5" cy="6.5" r="0.7" />
+          <circle cx="5.2" cy="6.5" r="0.7" />
+          <circle cx="7.9" cy="6.5" r="0.7" />
+          <circle cx="10.4" cy="6.5" r="0.7" />
+          <circle cx="3.8" cy="8.6" r="0.7" />
+          <circle cx="6.5" cy="8.6" r="0.7" />
+          <circle cx="9.2" cy="8.6" r="0.7" />
+        </g>
+      </svg>
+    )
+  }
+
+  // Spain flag
+  return (
+    <svg viewBox="0 0 28 20" className="w-7 h-5 rounded-[4px] shrink-0" aria-hidden="true">
+      <rect width="28" height="20" fill="#aa151b" />
+      <rect y="5" width="28" height="10" fill="#f1bf00" />
+      <rect x="6.5" y="7.5" width="3.2" height="5" rx="0.8" fill="#aa151b" opacity="0.85" />
+      <rect x="7.3" y="8.3" width="1.6" height="3.4" rx="0.4" fill="#f1bf00" />
+    </svg>
   )
+}
+
+export function SettingsScreen() {
+  const { settings, t, updateSettings } = useFinance()
 
   return (
     <div className="space-y-5">
       <header>
         <h1 className="text-[28px] font-medium tracking-tight-display text-[#09090b] dark:text-white">
-          Configurações
+          {t.settings.title}
         </h1>
         <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">
-          Aparência, moeda e dados salvos localmente.
+          {t.settings.subtitle}
         </p>
       </header>
 
       {/* Theme Section */}
       <section className="rounded-3xl bg-white dark:bg-[#18181b] border border-black/10 dark:border-[#27272a] p-5 space-y-3.5">
         <div>
-          <h2 className="text-sm font-semibold text-[#09090b] dark:text-white">Tema</h2>
+          <h2 className="text-sm font-semibold text-[#09090b] dark:text-white">
+            {t.settings.themeTitle}
+          </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Alterne entre o modo claro minimalista e o modo escuro obsidian.
+            {t.settings.themeDesc}
           </p>
         </div>
 
@@ -73,17 +121,17 @@ export function SettingsScreen() {
             }`}
           >
             <div className="flex items-center justify-between mb-3">
-              <div className="w-9 h-9 rounded-xl bg-white border border-black/10 flex items-center justify-center text-[#09090b]">
-                <Sun className="w-4 h-4" />
-              </div>
+              <Sun className="w-5 h-5 text-[#09090b] dark:text-zinc-200" />
               {settings.theme === 'light' && (
                 <span className="w-5 h-5 rounded-full bg-[#cfff04] text-[#09090b] flex items-center justify-center">
                   <Check className="w-3 h-3" strokeWidth={3} />
                 </span>
               )}
             </div>
-            <p className="text-sm font-semibold text-[#09090b] dark:text-white">Claro</p>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Branco & grafite</p>
+            <p className="text-sm font-semibold text-[#09090b] dark:text-white">
+              {t.settings.light}
+            </p>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{t.settings.lightDesc}</p>
           </button>
 
           <button
@@ -96,27 +144,77 @@ export function SettingsScreen() {
             }`}
           >
             <div className="flex items-center justify-between mb-3">
-              <div className="w-9 h-9 rounded-xl bg-[#09090b] border border-white/15 flex items-center justify-center text-[#cfff04]">
-                <Moon className="w-4 h-4" />
-              </div>
+              <Moon className="w-5 h-5 text-[#09090b] dark:text-[#cfff04]" />
               {settings.theme === 'dark' && (
                 <span className="w-5 h-5 rounded-full bg-[#cfff04] text-[#09090b] flex items-center justify-center">
                   <Check className="w-3 h-3" strokeWidth={3} />
                 </span>
               )}
             </div>
-            <p className="text-sm font-semibold text-[#09090b] dark:text-white">Escuro</p>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Obsidian & volt</p>
+            <p className="text-sm font-semibold text-[#09090b] dark:text-white">
+              {t.settings.dark}
+            </p>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{t.settings.darkDesc}</p>
           </button>
+        </div>
+      </section>
+
+      {/* Language Section */}
+      <section className="rounded-3xl bg-white dark:bg-[#18181b] border border-black/10 dark:border-[#27272a] p-5 space-y-3">
+        <div>
+          <h2 className="text-sm font-semibold text-[#09090b] dark:text-white">
+            {t.settings.languageTitle}
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            {t.settings.languageDesc}
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          {LANGUAGE_OPTIONS.map((opt) => {
+            const selected = settings.language === opt.code
+            return (
+              <button
+                key={opt.code}
+                type="button"
+                onClick={() => updateSettings({ language: opt.code })}
+                className={`w-full flex items-center justify-between rounded-2xl px-4 py-3 border transition-all cursor-pointer ${
+                  selected
+                    ? 'border-[#09090b] dark:border-[#cfff04] bg-[#f7f8fa] dark:bg-[#27272a]'
+                    : 'border-black/[0.08] dark:border-[#27272a] hover:border-black/25 dark:hover:border-zinc-600'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <LanguageFlag code={opt.code} />
+                  <div className="text-left">
+                    <p className="text-sm font-medium text-[#09090b] dark:text-white">
+                      {opt.name}
+                    </p>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {opt.nativeHint}
+                    </p>
+                  </div>
+                </div>
+
+                {selected && (
+                  <span className="w-5 h-5 rounded-full bg-[#cfff04] text-[#09090b] flex items-center justify-center">
+                    <Check className="w-3 h-3" strokeWidth={3} />
+                  </span>
+                )}
+              </button>
+            )
+          })}
         </div>
       </section>
 
       {/* Currency Section */}
       <section className="rounded-3xl bg-white dark:bg-[#18181b] border border-black/10 dark:border-[#27272a] p-5 space-y-3">
         <div>
-          <h2 className="text-sm font-semibold text-[#09090b] dark:text-white">Moeda</h2>
+          <h2 className="text-sm font-semibold text-[#09090b] dark:text-white">
+            {t.settings.currencyTitle}
+          </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Formato de exibição dos valores em todo o aplicativo.
+            {t.settings.currencyDesc}
           </p>
         </div>
 
@@ -136,20 +234,20 @@ export function SettingsScreen() {
               >
                 <div className="flex items-center gap-3">
                   <span
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold ${
+                    className={`w-7 text-center text-base font-bold shrink-0 ${
                       selected
-                        ? 'bg-[#09090b] text-[#cfff04] dark:bg-[#cfff04] dark:text-[#09090b]'
-                        : 'bg-[#f7f8fa] dark:bg-[#27272a] text-zinc-600 dark:text-zinc-300'
+                        ? 'text-[#09090b] dark:text-[#cfff04]'
+                        : 'text-zinc-500 dark:text-zinc-400'
                     }`}
                   >
                     {opt.symbol}
                   </span>
                   <div className="text-left">
                     <p className="text-sm font-medium text-[#09090b] dark:text-white">
-                      {opt.name}
+                      {t.settings.currencyNames[opt.code]}
                     </p>
                     <p className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-                      Exemplo: {opt.sample}
+                      {t.settings.currencyExample(opt.sample)}
                     </p>
                   </div>
                 </div>
@@ -165,81 +263,8 @@ export function SettingsScreen() {
         </div>
       </section>
 
-      {/* Local Data Management */}
-      <section className="rounded-3xl bg-white dark:bg-[#18181b] border border-black/10 dark:border-[#27272a] p-5 space-y-4">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold text-[#09090b] dark:text-white">
-              Dados locais
-            </h2>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Salvos apenas no seu navegador, organizados por mês.
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-[#f7f8fa] dark:bg-[#27272a] px-2.5 py-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-300 tabular-nums shrink-0">
-            <Database className="w-3 h-3" />
-            {totalExpensesStored} itens · {totalMonthsStored}m · {storageStats.formattedSize}
-          </span>
-        </div>
-
-        <div className="space-y-2">
-          <button
-            type="button"
-            onClick={exportBackup}
-            className="w-full flex items-center justify-between h-12 px-4 rounded-2xl bg-[#f7f8fa] dark:bg-[#27272a] hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 text-sm font-medium text-[#09090b] dark:text-white transition-colors cursor-pointer"
-          >
-            <span className="inline-flex items-center gap-2.5">
-              <Download className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
-              Exportar backup (.json)
-            </span>
-            <span className="text-xs text-zinc-400">Baixar</span>
-          </button>
-
-          {!confirmClear ? (
-            <button
-              type="button"
-              onClick={() => setConfirmClear(true)}
-              className="w-full flex items-center justify-between h-12 px-4 rounded-2xl border border-rose-500/25 bg-rose-50/60 dark:bg-rose-500/10 hover:bg-rose-100/70 dark:hover:bg-rose-500/15 text-sm font-medium text-rose-600 dark:text-rose-400 transition-colors cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-2.5">
-                <Trash2 className="w-4 h-4" />
-                Limpar todos os gastos
-              </span>
-              <span className="text-xs">Começar do zero</span>
-            </button>
-          ) : (
-            <div className="rounded-2xl border border-rose-500/40 bg-rose-50 dark:bg-rose-500/10 p-3.5 space-y-2.5">
-              <p className="text-xs font-medium text-rose-700 dark:text-rose-300">
-                Tem certeza? Isso remove todos os gastos salvos em todos os meses.
-              </p>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setConfirmClear(false)}
-                  className="flex-1 h-9 rounded-full bg-white dark:bg-[#27272a] text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearAllData()
-                    setConfirmClear(false)
-                  }}
-                  className="flex-1 h-9 rounded-full bg-rose-600 hover:bg-rose-700 text-xs font-semibold text-white cursor-pointer"
-                >
-                  Sim, limpar tudo
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      </section>
-
       <footer className="text-center pb-2">
-        <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
-          Kora — Controle financeiro · 100% local no seu dispositivo
-        </p>
+        <p className="text-[11px] text-zinc-400 dark:text-zinc-500">{t.settings.footer}</p>
       </footer>
     </div>
   )

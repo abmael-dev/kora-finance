@@ -14,7 +14,7 @@ interface MonthPickerModalProps {
 }
 
 export function MonthPickerModal({ open, onClose }: MonthPickerModalProps) {
-  const { currentMonth, monthsData, setCurrentMonth } = useFinance()
+  const { currentMonth, monthsData, settings, t, setCurrentMonth } = useFinance()
   const { year: activeYear, month: activeMonth } = parseMonthKey(currentMonth)
   const [displayYear, setDisplayYear] = useState(activeYear)
 
@@ -38,11 +38,11 @@ export function MonthPickerModal({ open, onClose }: MonthPickerModalProps) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-base font-medium tracking-tight-display">Selecionar mês</h3>
+          <h3 className="text-base font-medium tracking-tight-display">{t.monthPicker.title}</h3>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar seletor de mês"
+            aria-label={t.monthPicker.close}
             className="w-8 h-8 rounded-full bg-[#f7f8fa] dark:bg-[#27272a] flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -54,7 +54,7 @@ export function MonthPickerModal({ open, onClose }: MonthPickerModalProps) {
           <button
             type="button"
             onClick={() => setDisplayYear((y) => y - 1)}
-            aria-label="Ano anterior"
+            aria-label={t.monthPicker.prevYear}
             className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white dark:hover:bg-[#18181b] transition-colors cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -63,7 +63,7 @@ export function MonthPickerModal({ open, onClose }: MonthPickerModalProps) {
           <button
             type="button"
             onClick={() => setDisplayYear((y) => y + 1)}
-            aria-label="Próximo ano"
+            aria-label={t.monthPicker.nextYear}
             className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white dark:hover:bg-[#18181b] transition-colors cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
@@ -94,7 +94,7 @@ export function MonthPickerModal({ open, onClose }: MonthPickerModalProps) {
                       : 'bg-[#f7f8fa] dark:bg-[#27272a]/70 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-[#27272a]'
                   }`}
               >
-                <span>{getShortMonthNameByIndex(m)}</span>
+                <span>{getShortMonthNameByIndex(m, settings.language)}</span>
                 {hasItems && (
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${isSelected
@@ -116,7 +116,7 @@ export function MonthPickerModal({ open, onClose }: MonthPickerModalProps) {
           }}
           className="w-full py-2.5 rounded-full border border-black/10 dark:border-[#27272a] text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:border-[#09090b] dark:hover:border-white transition-colors cursor-pointer"
         >
-          Voltar para o mês atual
+          {t.monthPicker.backToCurrentMonth}
         </button>
       </div>
     </div>

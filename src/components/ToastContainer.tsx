@@ -2,7 +2,7 @@ import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react'
 import { useFinance } from '../context/FinanceContext'
 
 export function ToastContainer() {
-  const { toasts, dismissToast } = useFinance()
+  const { toasts, t, dismissToast } = useFinance()
 
   if (toasts.length === 0) return null
 
@@ -69,7 +69,7 @@ export function ToastContainer() {
               <button
                 type="button"
                 onClick={() => dismissToast(toast.id)}
-                aria-label="Fechar notificação"
+                aria-label={t.toasts.closeNotification}
                 className="shrink-0 p-1 rounded-full text-zinc-400 hover:text-white transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />

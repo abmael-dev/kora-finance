@@ -16,6 +16,7 @@ export function CategoriesScreen() {
     currentExpenses,
     currentMonth,
     settings,
+    t,
     addCategory,
     updateCategory,
     deleteCategory,
@@ -81,10 +82,10 @@ export function CategoriesScreen() {
       <header className="flex items-end justify-between gap-3">
         <div>
           <h1 className="text-[28px] font-medium tracking-tight-display text-[#09090b] dark:text-white">
-            Categorias
+            {t.categories.title}
           </h1>
           <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Personalize cores e ícones · resumo de {getMonthLabel(currentMonth, false)}.
+            {t.categories.subtitle(getMonthLabel(currentMonth, false, settings.language))}
           </p>
         </div>
 
@@ -94,7 +95,7 @@ export function CategoriesScreen() {
           className="shrink-0 inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-[#09090b] hover:bg-[#cfff04] text-white hover:text-[#09090b] dark:bg-[#cfff04] dark:text-[#09090b] dark:hover:bg-white text-xs font-semibold transition-all cursor-pointer"
         >
           <Plus className="w-4 h-4" />
-          <span>Nova</span>
+          <span>{t.categories.newBtn}</span>
         </button>
       </header>
 
@@ -131,7 +132,7 @@ export function CategoriesScreen() {
                     </span>
                   </div>
                   <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate mt-0.5">
-                    {cat.description || 'Gastos agrupados nesta categoria'}
+                    {cat.description || t.categories.defaultDesc}
                   </p>
                 </div>
 
@@ -141,13 +142,15 @@ export function CategoriesScreen() {
                     <p className="text-sm font-semibold tabular-nums text-[#09090b] dark:text-white">
                       {formatCurrency(stat.total, settings.currency)}
                     </p>
-                    <p className="text-[10px] text-zinc-500 dark:text-zinc-400">no mês</p>
+                    <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                      {t.categories.inMonth}
+                    </p>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => openEdit(cat)}
-                    aria-label={`Editar categoria ${cat.name}`}
+                    aria-label={t.categories.editAria(cat.name)}
                     className="w-8 h-8 rounded-full bg-white/80 dark:bg-[#27272a] border border-black/5 dark:border-white/10 flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:text-[#09090b] dark:hover:text-[#cfff04] transition-colors cursor-pointer"
                   >
                     <Pencil className="w-3.5 h-3.5" />
@@ -157,7 +160,7 @@ export function CategoriesScreen() {
                     <button
                       type="button"
                       onClick={() => deleteCategory(cat.id)}
-                      aria-label={`Excluir categoria ${cat.name}`}
+                      aria-label={t.categories.deleteAria(cat.name)}
                       className="w-8 h-8 rounded-full bg-white/80 dark:bg-[#27272a] border border-black/5 dark:border-white/10 flex items-center justify-center text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -182,12 +185,12 @@ export function CategoriesScreen() {
           >
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-lg font-medium tracking-tight-display text-[#09090b] dark:text-white">
-                {editing ? 'Editar categoria' : 'Nova categoria'}
+                {editing ? t.categories.editModalTitle : t.categories.newModalTitle}
               </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                aria-label="Fechar"
+                aria-label={t.categories.close}
                 className="w-8 h-8 rounded-full bg-[#f7f8fa] dark:bg-[#27272a] flex items-center justify-center text-zinc-600 dark:text-zinc-300 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -210,10 +213,10 @@ export function CategoriesScreen() {
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-[#09090b] dark:text-white truncate">
-                    {name.trim() || 'Nome da categoria'}
+                    {name.trim() || t.categories.previewName}
                   </p>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
-                    {description.trim() || 'Descrição opcional'}
+                    {description.trim() || t.categories.previewDesc}
                   </p>
                 </div>
               </div>
@@ -221,7 +224,7 @@ export function CategoriesScreen() {
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                    Nome
+                    {t.categories.nameLabel}
                   </label>
                   <span className="text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums">
                     {name.length}/{LIMITS.MAX_CATEGORY_NAME_LENGTH}
@@ -232,7 +235,7 @@ export function CategoriesScreen() {
                   maxLength={LIMITS.MAX_CATEGORY_NAME_LENGTH}
                   value={name}
                   onChange={(e) => setName(e.target.value.slice(0, LIMITS.MAX_CATEGORY_NAME_LENGTH))}
-                  placeholder="Ex.: Pets, Investimentos, Viagens..."
+                  placeholder={t.categories.namePlaceholder}
                   autoFocus
                   required
                   className="w-full h-11 rounded-2xl bg-[#f7f8fa] dark:bg-[#27272a] border border-black/10 dark:border-white/10 px-4 text-sm text-[#09090b] dark:text-white focus:outline-none focus:border-[#09090b] dark:focus:border-[#cfff04]"
@@ -242,7 +245,8 @@ export function CategoriesScreen() {
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                    Descrição <span className="text-zinc-400">(opcional)</span>
+                    {t.categories.descLabel}{' '}
+                    <span className="text-zinc-400">{t.categories.optional}</span>
                   </label>
                   <span className="text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums">
                     {description.length}/{LIMITS.MAX_CATEGORY_DESC_LENGTH}
@@ -255,7 +259,7 @@ export function CategoriesScreen() {
                   onChange={(e) =>
                     setDescription(e.target.value.slice(0, LIMITS.MAX_CATEGORY_DESC_LENGTH))
                   }
-                  placeholder="Ex.: Ração, veterinário e banho"
+                  placeholder={t.categories.descPlaceholder}
                   className="w-full h-11 rounded-2xl bg-[#f7f8fa] dark:bg-[#27272a] border border-black/10 dark:border-white/10 px-4 text-sm text-[#09090b] dark:text-white focus:outline-none focus:border-[#09090b] dark:focus:border-[#cfff04]"
                 />
               </div>
@@ -263,7 +267,7 @@ export function CategoriesScreen() {
               {/* Color Swatches */}
               <div>
                 <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-2">
-                  Cor
+                  {t.categories.colorLabel}
                 </label>
                 <div className="flex flex-wrap gap-2.5">
                   {CATEGORY_COLOR_SWATCHES.map((swatch) => {
@@ -273,7 +277,7 @@ export function CategoriesScreen() {
                         key={swatch}
                         type="button"
                         onClick={() => setColor(swatch)}
-                        aria-label={`Cor ${swatch}`}
+                        aria-label={t.categories.colorAria(swatch)}
                         className={`w-8 h-8 rounded-full transition-transform cursor-pointer ${
                           selected
                             ? 'scale-110 ring-2 ring-offset-2 ring-[#09090b] dark:ring-[#cfff04] dark:ring-offset-[#18181b]'
@@ -289,7 +293,7 @@ export function CategoriesScreen() {
               {/* Icon Picker */}
               <div>
                 <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-2">
-                  Ícone
+                  {t.categories.iconLabel}
                 </label>
                 <div className="grid grid-cols-5 gap-2">
                   {CATEGORY_ICON_OPTIONS.map((opt) => {
@@ -299,7 +303,7 @@ export function CategoriesScreen() {
                         key={opt.name}
                         type="button"
                         onClick={() => setIcon(opt.name)}
-                        title={opt.label}
+                        title={t.categories.iconLabels[opt.name]}
                         className={`h-10 rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
                           selected
                             ? 'bg-[#09090b] text-[#cfff04] border-[#09090b] dark:bg-[#cfff04] dark:text-[#09090b] dark:border-[#cfff04]'
@@ -319,13 +323,13 @@ export function CategoriesScreen() {
                   onClick={() => setModalOpen(false)}
                   className="h-11 px-5 rounded-full border border-black/10 dark:border-[#27272a] text-sm font-medium text-zinc-600 dark:text-zinc-300 cursor-pointer"
                 >
-                  Cancelar
+                  {t.categories.cancel}
                 </button>
                 <button
                   type="submit"
                   className="flex-1 h-11 rounded-full bg-[#09090b] hover:bg-[#cfff04] text-white hover:text-[#09090b] dark:bg-[#cfff04] dark:text-[#09090b] dark:hover:bg-white text-sm font-semibold transition-all cursor-pointer"
                 >
-                  {editing ? 'Salvar' : 'Criar categoria'}
+                  {editing ? t.categories.save : t.categories.createCategory}
                 </button>
               </div>
             </form>

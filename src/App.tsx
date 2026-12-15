@@ -13,7 +13,7 @@ import { SettingsScreen } from './screens/SettingsScreen'
 import type { Expense, MonthKey, ScreenTab } from './types/finance'
 
 function KoraShell() {
-  const { settings, updateSettings, setCurrentMonth } = useFinance()
+  const { settings, t, updateSettings, setCurrentMonth } = useFinance()
   const [activeTab, setActiveTab] = useState<ScreenTab>('month')
   const [expenseModalOpen, setExpenseModalOpen] = useState(false)
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null)
@@ -50,7 +50,7 @@ function KoraShell() {
                 Kora
               </span>
               <span className="block text-[11px] text-zinc-500 dark:text-zinc-400 leading-none mt-0.5">
-                Controle financeiro
+                {t.app.subtitle}
               </span>
             </div>
           </button>
@@ -61,7 +61,7 @@ function KoraShell() {
               updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
             }
             aria-label={
-              settings.theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'
+              settings.theme === 'dark' ? t.app.activateLightTheme : t.app.activateDarkTheme
             }
             className="w-9 h-9 rounded-full bg-[#f7f8fa] dark:bg-[#18181b] border border-black/10 dark:border-[#27272a] flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:border-[#09090b] dark:hover:border-[#cfff04] transition-colors cursor-pointer"
           >

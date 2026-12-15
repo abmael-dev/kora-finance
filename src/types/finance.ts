@@ -6,6 +6,8 @@ export type ExpenseStatusFilter = 'all' | 'pending' | 'paid' | 'overdue'
 
 export type CurrencyCode = 'BRL' | 'USD' | 'EUR'
 
+export type LanguageCode = 'pt' | 'en' | 'es'
+
 export type ThemeMode = 'light' | 'dark'
 
 export type ScreenTab = 'month' | 'history' | 'categories' | 'settings'
@@ -54,6 +56,7 @@ export interface Expense {
 export interface AppSettings {
   theme: ThemeMode
   currency: CurrencyCode
+  language: LanguageCode
 }
 
 export interface ToastAction {

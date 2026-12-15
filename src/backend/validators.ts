@@ -5,6 +5,7 @@ import type {
   CurrencyCode,
   Expense,
   ExpenseType,
+  LanguageCode,
   MonthKey,
   ThemeMode,
 } from '../types/finance'
@@ -31,6 +32,7 @@ const HTML_BRACKETS_RE = /[<>]/g
 const JS_PROTOCOL_RE = /javascript\s*:/gi
 
 export const ALLOWED_CURRENCIES: ReadonlySet<CurrencyCode> = new Set(['BRL', 'USD', 'EUR'])
+export const ALLOWED_LANGUAGES: ReadonlySet<LanguageCode> = new Set(['pt', 'en', 'es'])
 export const ALLOWED_THEMES: ReadonlySet<ThemeMode> = new Set(['light', 'dark'])
 export const ALLOWED_EXPENSE_TYPES: ReadonlySet<ExpenseType> = new Set(['fixed', 'variable'])
 export const ALLOWED_CATEGORY_ICONS: ReadonlySet<CategoryIconName> = new Set([
@@ -241,6 +243,16 @@ export function validateSettingsUpdate(raw: unknown): Partial<AppSettings> {
       throw new ValidationError('Moeda inválida.')
     }
     out.currency = obj.currency as CurrencyCode
+  }
+
+  if (obj.language !== undefined) {
+    if (
+      typeof obj.language !== 'string' ||
+      !ALLOWED_LANGUAGES.has(obj.language as LanguageCode)
+    ) {
+      throw new ValidationError('Idioma inválido.')
+    }
+    out.language = obj.language as LanguageCode
   }
 
   return out

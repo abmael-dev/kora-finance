@@ -7,6 +7,7 @@ import {
 } from '../backend/financeApi'
 import { ValidationError } from '../backend/validators'
 import type { VoiceExpenseDraft } from '../backend/voiceParser'
+import { getTranslations, type Translations } from '../i18n/translations'
 import type {
   AppSettings,
   Category,
@@ -32,6 +33,7 @@ interface FinanceContextValue {
   currentExpenses: Expense[]
   categories: Category[]
   settings: AppSettings
+  t: Translations
   storageStats: StorageStats
   toasts: ToastMessage[]
   setCurrentMonth: (monthKey: MonthKey) => void
@@ -71,6 +73,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [storageStats, setStorageStats] = useState<StorageStats>(() => api.getStorageStats())
   const [toasts, setToasts] = useState<ToastMessage[]>([])
   const toastTimers = useRef<Record<string, number>>({})
+  const t = useMemo(() => getTranslations(settings.language), [settings.language])
 
   // Sync theme class on document root
   useEffect(() => {
@@ -81,6 +84,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       root.classList.remove('dark')
     }
   }, [settings.theme])
+
+  // Sync document language and title
+  useEffect(() => {
+    document.documentElement.lang = t.htmlLang
+    document.title = t.app.pageTitle
+  }, [t])
 
   const dismissToast = useCallback((id: string) => {
     if (toastTimers.current[id]) {
@@ -114,16 +123,14 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const handleApiError = useCallback(
     (err: unknown) => {
       const message =
-        err instanceof ValidationError
-          ? err.message
-          : 'Não foi possível concluir a operação.'
+        err instanceof ValidationError ? err.message : t.toasts.operationFailed
       showToast({
-        title: 'Ação bloqueada',
+        title: t.toasts.actionBlocked,
         description: message,
         tone: 'warning',
       })
     },
-    [showToast]
+    [showToast, t]
   )
 
   const setCurrentMonth = useCallback(
@@ -164,12 +171,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         syncFromApi(snapshot)
         const movedHint =
           expense.monthKey !== currentMonth
-            ? ` · salvo em ${getMonthLabel(expense.monthKey)}`
+            ? t.toasts.savedInMonth(getMonthLabel(expense.monthKey, true, settings.language))
             : expense.type === 'fixed'
-              ? ' · repete nos próximos meses'
+              ? t.toasts.repeatsNextMonths
               : ''
         showToast({
-          title: 'Gasto adicionado',
+          title: t.toasts.expenseAdded,
           description: `${expense.name}${movedHint}`,
           tone: 'success',
         })
@@ -179,7 +186,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         return null
       }
     },
-    [api, currentMonth, syncFromApi, showToast, handleApiError]
+    [api, currentMonth, syncFromApi, showToast, handleApiError, settings.language, t]
   )
 
   const updateExpense = useCallback(
@@ -189,10 +196,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         syncFromApi(snapshot)
         const movedHint =
           expense.monthKey !== currentMonth
-            ? ` · movido para ${getMonthLabel(expense.monthKey)}`
+            ? t.toasts.movedToMonth(getMonthLabel(expense.monthKey, true, settings.language))
             : ''
         showToast({
-          title: 'Gasto atualizado',
+          title: t.toasts.expenseUpdated,
           description: `${expense.name}${movedHint}`,
         })
         return true
@@ -201,7 +208,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         return false
       }
     },
-    [api, currentMonth, syncFromApi, showToast, handleApiError]
+    [api, currentMonth, syncFromApi, showToast, handleApiError, settings.language, t]
   )
 
   const toggleExpensePaid = useCallback(
@@ -211,11 +218,11 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         syncFromApi(snapshot)
 
         showToast({
-          title: updated.paid ? 'Gasto marcado como pago!' : 'Gasto voltou para pendente',
+          title: updated.paid ? t.toasts.markedPaid : t.toasts.markedPending,
           description: updated.name,
           tone: updated.paid ? 'success' : 'default',
           action: {
-            label: 'Desfazer',
+            label: t.toasts.undo,
             onClick: () => {
               try {
                 const reverted = api.revertExpensePaid(
@@ -235,7 +242,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         handleApiError(err)
       }
     },
-    [api, currentMonth, syncFromApi, showToast, handleApiError]
+    [api, currentMonth, syncFromApi, showToast, handleApiError, t]
   )
 
   const deleteExpense = useCallback(
@@ -245,11 +252,11 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         syncFromApi(snapshot)
 
         showToast({
-          title: 'Gasto excluído',
+          title: t.toasts.expenseDeleted,
           description: deleted.name,
           tone: 'warning',
           action: {
-            label: 'Desfazer',
+            label: t.toasts.undo,
             onClick: () => {
               try {
                 const restored = api.restoreExpense(currentMonth, deleted)
@@ -264,7 +271,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         handleApiError(err)
       }
     },
-    [api, currentMonth, syncFromApi, showToast, handleApiError]
+    [api, currentMonth, syncFromApi, showToast, handleApiError, t]
   )
 
   const duplicateExpense = useCallback(
@@ -273,14 +280,14 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         const { copy, snapshot } = api.duplicateExpense(currentMonth, id)
         syncFromApi(snapshot)
         showToast({
-          title: 'Gasto duplicado',
+          title: t.toasts.expenseDuplicated,
           description: copy.name,
         })
       } catch (err) {
         handleApiError(err)
       }
     },
-    [api, currentMonth, syncFromApi, showToast, handleApiError]
+    [api, currentMonth, syncFromApi, showToast, handleApiError, t]
   )
 
   const addCategory = useCallback(
@@ -289,7 +296,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         const { category: created, snapshot } = api.createCategory(category)
         syncFromApi(snapshot)
         showToast({
-          title: 'Categoria criada',
+          title: t.toasts.categoryCreated,
           description: created.name,
           tone: 'success',
         })
@@ -299,7 +306,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         return null
       }
     },
-    [api, syncFromApi, showToast, handleApiError]
+    [api, syncFromApi, showToast, handleApiError, t]
   )
 
   const updateCategory = useCallback(
@@ -308,7 +315,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         const { category: updated, snapshot } = api.updateCategory(id, updates)
         syncFromApi(snapshot)
         showToast({
-          title: 'Categoria atualizada',
+          title: t.toasts.categoryUpdated,
           description: updated.name,
         })
         return true
@@ -317,7 +324,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         return false
       }
     },
-    [api, syncFromApi, showToast, handleApiError]
+    [api, syncFromApi, showToast, handleApiError, t]
   )
 
   const deleteCategory = useCallback(
@@ -326,7 +333,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         const { deleted, snapshot } = api.deleteCategory(id)
         syncFromApi(snapshot)
         showToast({
-          title: 'Categoria removida',
+          title: t.toasts.categoryDeleted,
           description: deleted.name,
           tone: 'warning',
         })
@@ -334,7 +341,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         handleApiError(err)
       }
     },
-    [api, syncFromApi, showToast, handleApiError]
+    [api, syncFromApi, showToast, handleApiError, t]
   )
 
   const updateSettings = useCallback(
@@ -354,14 +361,14 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       const snapshot = api.clearAllExpenses()
       syncFromApi(snapshot)
       showToast({
-        title: 'Dados limpos',
-        description: 'Todos os gastos foram removidos. Comece do zero!',
+        title: t.toasts.dataCleared,
+        description: t.toasts.dataClearedDesc,
         tone: 'warning',
       })
     } catch (err) {
       handleApiError(err)
     }
-  }, [api, syncFromApi, showToast, handleApiError])
+  }, [api, syncFromApi, showToast, handleApiError, t])
 
   const parseVoiceExpense = useCallback(
     (rawTranscript: string): VoiceExpenseDraft | null => {
@@ -406,7 +413,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         const buffer = new Uint8Array(bytes).buffer
         triggerFileDownload(buffer, filename, 'application/pdf')
         showToast({
-          title: 'PDF exportado',
+          title: t.toasts.pdfExported,
           description: filename,
           tone: 'success',
         })
@@ -414,7 +421,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         handleApiError(err)
       }
     },
-    [api, triggerFileDownload, showToast, handleApiError]
+    [api, triggerFileDownload, showToast, handleApiError, t]
   )
 
   const exportStatement = useCallback(
@@ -423,7 +430,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         const { filename, content } = api.exportStatementCsv(monthKey)
         triggerFileDownload(content, filename, 'text/csv;charset=utf-8;')
         showToast({
-          title: 'Extrato exportado',
+          title: t.toasts.statementExported,
           description: filename,
           tone: 'success',
         })
@@ -431,7 +438,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         handleApiError(err)
       }
     },
-    [api, triggerFileDownload, showToast, handleApiError]
+    [api, triggerFileDownload, showToast, handleApiError, t]
   )
 
   const exportMonthlyEvolution = useCallback(
@@ -445,7 +452,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         )
         showToast({
-          title: 'Evolução mensal exportada',
+          title: t.toasts.evolutionExported,
           description: filename,
           tone: 'success',
         })
@@ -453,7 +460,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         handleApiError(err)
       }
     },
-    [api, triggerFileDownload, showToast, handleApiError]
+    [api, triggerFileDownload, showToast, handleApiError, t]
   )
 
   const exportBackup = useCallback(() => {
@@ -461,11 +468,11 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     const filename = `kora-backup-${currentMonth}.json`
     triggerFileDownload(json, filename, 'application/json')
     showToast({
-      title: 'Backup exportado',
+      title: t.toasts.backupExported,
       description: filename,
       tone: 'success',
     })
-  }, [api, currentMonth, triggerFileDownload, showToast])
+  }, [api, currentMonth, triggerFileDownload, showToast, t])
 
   const value = useMemo<FinanceContextValue>(
     () => ({
@@ -474,6 +481,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       currentExpenses,
       categories,
       settings,
+      t,
       storageStats,
       toasts,
       setCurrentMonth,
@@ -505,6 +513,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       currentExpenses,
       categories,
       settings,
+      t,
       storageStats,
       toasts,
       setCurrentMonth,

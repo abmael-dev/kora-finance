@@ -47,3 +47,7 @@ desktop.ini
 
 # Local reference media (remova se quiser versionar os vídeos)
 videos/
+
+# Android APK output
+dist-apk/
+*.apk

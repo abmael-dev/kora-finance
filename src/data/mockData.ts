@@ -10,6 +10,7 @@ import {
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
   currency: 'BRL',
+  language: 'pt',
 }
 
 export const DEFAULT_CATEGORIES: Category[] = [

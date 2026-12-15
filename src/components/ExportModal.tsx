@@ -32,6 +32,8 @@ export function ExportModal({
   onClose,
 }: ExportModalProps) {
   const {
+    settings,
+    t,
     getPdfSelectableMonths,
     getPdfExportStatus,
     exportClosedMonthPdf,
@@ -59,8 +61,8 @@ export function ExportModal({
   if (!open) return null
 
   const pdfStatus = getPdfExportStatus(selectedPdfMonth)
-  const statementMonthLabel = getMonthLabel(selectedStatementMonth)
-  const pdfMonthLabel = getMonthLabel(selectedPdfMonth)
+  const statementMonthLabel = getMonthLabel(selectedStatementMonth, true, settings.language)
+  const pdfMonthLabel = getMonthLabel(selectedPdfMonth, true, settings.language)
 
   return (
     <div
@@ -83,16 +85,16 @@ export function ExportModal({
               id="export-modal-title"
               className="text-xl font-medium tracking-tight-display text-[#09090b] dark:text-white"
             >
-              Exportar
+              {t.exportModal.title}
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Escolha o extrato em CSV, a evolução em Excel ou o relatório em PDF.
+              {t.exportModal.subtitle}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar tela de exportação"
+            aria-label={t.exportModal.close}
             className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-400 hover:text-[#09090b] dark:hover:text-white hover:bg-[#f7f8fa] dark:hover:bg-[#27272a] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -109,10 +111,10 @@ export function ExportModal({
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-[#09090b] dark:text-white truncate">
-                    Extrato ({statementMonthLabel})
+                    {t.exportModal.statementTitle(statementMonthLabel)}
                   </p>
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                    CSV limpo · vencimento, título, categoria, status e valor
+                    {t.exportModal.statementDesc}
                   </p>
                 </div>
               </div>
@@ -141,7 +143,7 @@ export function ExportModal({
                           : 'bg-white dark:bg-[#18181b] border-black/[0.08] dark:border-white/10 text-zinc-600 dark:text-zinc-300'
                       }`}
                     >
-                      {getShortMonthLabel(mKey, true)}
+                      {getShortMonthLabel(mKey, true, settings.language)}
                     </button>
                   )
                 })}
@@ -158,10 +160,10 @@ export function ExportModal({
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-[#09090b] dark:text-white truncate">
-                    Evolução mensal ({evolutionRange} meses)
+                    {t.exportModal.evolutionTitle(evolutionRange)}
                   </p>
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                    Excel com tabela formatada e gráfico nativo
+                    {t.exportModal.evolutionDesc}
                   </p>
                 </div>
               </div>
@@ -189,7 +191,7 @@ export function ExportModal({
                         : 'bg-white dark:bg-[#18181b] border-black/[0.08] dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:border-black/25'
                     }`}
                   >
-                    {months} meses
+                    {t.exportModal.monthsOption(months)}
                   </button>
                 )
               })}
@@ -227,12 +229,10 @@ export function ExportModal({
                         : 'text-zinc-500 dark:text-zinc-400'
                     }`}
                   >
-                    Relatório ({pdfMonthLabel})
+                    {t.exportModal.reportTitle(pdfMonthLabel)}
                   </p>
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                    {pdfStatus.unlocked
-                      ? 'Pronto para baixar em PDF'
-                      : pdfStatus.reason}
+                    {pdfStatus.unlocked ? t.exportModal.reportReady : pdfStatus.reason}
                   </p>
                 </div>
               </div>
@@ -276,7 +276,7 @@ export function ExportModal({
                         : 'bg-white dark:bg-[#18181b] border-black/[0.08] dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:border-black/25'
                     }`}
                   >
-                    {getMonthLabel(mKey, false)}
+                    {getMonthLabel(mKey, false, settings.language)}
                   </button>
                 )
               })}
@@ -296,22 +296,7 @@ export function ExportModal({
                   ) : (
                     <Circle className="w-3.5 h-3.5" />
                   )}
-                  Mês encerrado
-                </span>
-
-                <span
-                  className={`inline-flex items-center gap-1 font-medium ${
-                    pdfStatus.allPaid
-                      ? 'text-emerald-600 dark:text-[#cfff04]'
-                      : 'text-zinc-400 dark:text-zinc-500'
-                  }`}
-                >
-                  {pdfStatus.allPaid ? (
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                  ) : (
-                    <Circle className="w-3.5 h-3.5" />
-                  )}
-                  Tudo pago (100%)
+                  {t.exportModal.monthEnded}
                 </span>
               </div>
             )}

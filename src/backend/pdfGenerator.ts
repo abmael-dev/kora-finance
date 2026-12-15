@@ -1,4 +1,5 @@
-import type { CurrencyCode, Expense } from '../types/finance'
+import { getTranslations } from '../i18n/translations'
+import type { CurrencyCode, Expense, LanguageCode } from '../types/finance'
 import { formatCurrency } from '../utils/formatters'
 
 /**
@@ -73,7 +74,8 @@ export interface ClosedMonthPdfData {
   monthLabel: string
   generatedAtLabel: string
   currency: CurrencyCode
-  totalPaid: number
+  language?: LanguageCode
+  totalAmount: number
   expenses: Array<{
     expense: Expense
     categoryName: string
@@ -81,6 +83,7 @@ export interface ClosedMonthPdfData {
 }
 
 export function buildClosedMonthPdf(data: ClosedMonthPdfData): Uint8Array {
+  const t = getTranslations(data.language ?? 'pt')
   const pagesOps: string[][] = []
   let ops: string[] = []
   let y = PAGE_H
@@ -105,20 +108,20 @@ export function buildClosedMonthPdf(data: ClosedMonthPdfData): Uint8Array {
       drawText(
         MARGIN_X + 34,
         PAGE_H - 42,
-        'Extrato Mensal Fechado',
+        t.exports.pdfSubtitle,
         'F1',
         9.5,
         [161, 161, 170]
       )
     )
 
-    // Right side month + 100% PAGO badge
+    // Right side month + closed month badge
     ops.push(drawText(PAGE_W - MARGIN_X - 140, PAGE_H - 30, data.monthLabel, 'F2', 13, [255, 255, 255]))
     ops.push(
       drawText(
         PAGE_W - MARGIN_X - 140,
         PAGE_H - 43,
-        '100% PAGO - MES ENCERRADO',
+        t.exports.pdfClosedBadge,
         'F2',
         8,
         [207, 255, 4]
@@ -130,7 +133,11 @@ export function buildClosedMonthPdf(data: ClosedMonthPdfData): Uint8Array {
         drawText(
           MARGIN_X,
           PAGE_H - 74,
-          `Total quitado: ${formatCurrency(data.totalPaid, data.currency)}   |   ${data.expenses.length} ${data.expenses.length === 1 ? 'lancamento' : 'lancamentos'}   |   Emitido em ${data.generatedAtLabel}`,
+          t.exports.pdfSummaryLine(
+            formatCurrency(data.totalAmount, data.currency),
+            data.expenses.length,
+            data.generatedAtLabel
+          ),
           'F1',
           9.5,
           [228, 228, 231]
@@ -146,11 +153,11 @@ export function buildClosedMonthPdf(data: ClosedMonthPdfData): Uint8Array {
     ops.push(
       `${MARGIN_X} ${(y - 6).toFixed(2)} ${(PAGE_W - MARGIN_X * 2).toFixed(2)} 22 re f`
     )
-    ops.push(drawText(MARGIN_X + 8, y + 2, 'DATA', 'F2', 8.5, [82, 82, 91]))
-    ops.push(drawText(MARGIN_X + 84, y + 2, 'DESCRICAO', 'F2', 8.5, [82, 82, 91]))
-    ops.push(drawText(MARGIN_X + 275, y + 2, 'CATEGORIA', 'F2', 8.5, [82, 82, 91]))
-    ops.push(drawText(MARGIN_X + 382, y + 2, 'TIPO', 'F2', 8.5, [82, 82, 91]))
-    ops.push(drawText(MARGIN_X + 440, y + 2, 'VALOR', 'F2', 8.5, [82, 82, 91]))
+    ops.push(drawText(MARGIN_X + 8, y + 2, t.exports.pdfColDate, 'F2', 8.5, [82, 82, 91]))
+    ops.push(drawText(MARGIN_X + 84, y + 2, t.exports.pdfColDescription, 'F2', 8.5, [82, 82, 91]))
+    ops.push(drawText(MARGIN_X + 275, y + 2, t.exports.pdfColCategory, 'F2', 8.5, [82, 82, 91]))
+    ops.push(drawText(MARGIN_X + 382, y + 2, t.exports.pdfColType, 'F2', 8.5, [82, 82, 91]))
+    ops.push(drawText(MARGIN_X + 440, y + 2, t.exports.pdfColValue, 'F2', 8.5, [82, 82, 91]))
     y -= 24
   }
 
@@ -194,7 +201,7 @@ export function buildClosedMonthPdf(data: ClosedMonthPdfData): Uint8Array {
       drawText(
         MARGIN_X + 382,
         y + 1,
-        expense.type === 'fixed' ? 'Fixo' : 'Variavel',
+        expense.type === 'fixed' ? t.exports.pdfTypeFixed : t.exports.pdfTypeVariable,
         'F1',
         9,
         [113, 113, 122]
@@ -224,7 +231,7 @@ export function buildClosedMonthPdf(data: ClosedMonthPdfData): Uint8Array {
     `${MARGIN_X} ${(y - 8).toFixed(2)} ${(PAGE_W - MARGIN_X * 2).toFixed(2)} 28 re f`
   )
   ops.push(
-    drawText(MARGIN_X + 12, y + 3, `TOTAL PAGO (${data.monthLabel.toUpperCase()})`, 'F2', 9.5, [
+    drawText(MARGIN_X + 12, y + 3, t.exports.pdfTotalLabel(data.monthLabel.toUpperCase()), 'F2', 9.5, [
       207,
       255,
       4,
@@ -234,7 +241,7 @@ export function buildClosedMonthPdf(data: ClosedMonthPdfData): Uint8Array {
     drawText(
       MARGIN_X + 420,
       y + 3,
-      formatCurrency(data.totalPaid, data.currency),
+      formatCurrency(data.totalAmount, data.currency),
       'F2',
       11,
       [255, 255, 255]
@@ -249,7 +256,7 @@ export function buildClosedMonthPdf(data: ClosedMonthPdfData): Uint8Array {
       drawText(
         MARGIN_X,
         28,
-        `Kora - Controle financeiro (100% local)   |   Pagina ${idx + 1} de ${pagesOps.length}`,
+        t.exports.pdfFooter(idx + 1, pagesOps.length),
         'F1',
         8,
         [161, 161, 170]

@@ -9,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useFinance } from '../context/FinanceContext'
 import type { Category, CurrencyCode, Expense } from '../types/finance'
 import {
   formatCurrency,
@@ -37,6 +38,7 @@ export function ExpenseItem({
   onDuplicate,
   onDelete,
 }: ExpenseItemProps) {
+  const { settings, t } = useFinance()
   const [justChecked, setJustChecked] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -93,8 +95,8 @@ export function ExpenseItem({
           onClick={handleToggle}
           aria-label={
             expense.paid
-              ? `Marcar ${expense.name} como pendente`
-              : `Marcar ${expense.name} como pago`
+              ? t.expenseItem.markAsPending(expense.name)
+              : t.expenseItem.markAsPaid(expense.name)
           }
           className="relative -ml-1.5 -mt-1 flex items-center justify-center w-11 h-11 rounded-full shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#cfff04]"
         >
@@ -167,13 +169,17 @@ export function ExpenseItem({
                 {expense.type === 'fixed' && (
                   <span className="inline-flex items-center gap-1 text-[10px] leading-none font-medium text-zinc-500 dark:text-zinc-400">
                     <Repeat className="w-2.5 h-2.5 shrink-0" />
-                    <span>Fixo</span>
+                    <span>{t.expenseItem.fixed}</span>
                   </span>
                 )}
               </div>
 
               <p className="text-[10px] leading-none font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500 shrink-0">
-                {expense.paid ? 'Pago' : overdue ? 'Vencido' : 'Pendente'}
+                {expense.paid
+                  ? t.expenseItem.statusPaid
+                  : overdue
+                    ? t.expenseItem.statusOverdue
+                    : t.expenseItem.statusPending}
               </p>
             </div>
 
@@ -191,7 +197,7 @@ export function ExpenseItem({
             <button
               type="button"
               onClick={handleToggleMenu}
-              aria-label={`Ações para ${expense.name}`}
+              aria-label={t.expenseItem.actionsFor(expense.name)}
               className="w-8 h-8 -mr-1.5 rounded-full flex items-center justify-center text-zinc-400 hover:text-[#09090b] dark:hover:text-white hover:bg-[#f7f8fa] dark:hover:bg-[#27272a] transition-colors cursor-pointer"
             >
               <MoreHorizontal className="w-4 h-4" />
@@ -211,7 +217,7 @@ export function ExpenseItem({
                   className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-[#f7f8fa] dark:hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   <Pencil className="w-3.5 h-3.5" />
-                  Editar
+                  {t.expenseItem.edit}
                 </button>
                 <button
                   type="button"
@@ -222,7 +228,7 @@ export function ExpenseItem({
                   className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-[#f7f8fa] dark:hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
-                  Duplicar
+                  {t.expenseItem.duplicate}
                 </button>
                 <div className="my-1 h-px bg-black/5 dark:bg-white/10" />
                 <button
@@ -234,7 +240,7 @@ export function ExpenseItem({
                   className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  Excluir
+                  {t.expenseItem.delete}
                 </button>
               </div>
             )}
@@ -248,7 +254,7 @@ export function ExpenseItem({
           {expense.notes && (
             <div className="rounded-xl bg-[#f7f8fa] dark:bg-[#27272a]/70 px-3 py-2">
               <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500 mb-0.5">
-                Observação
+                {t.expenseItem.notes}
               </p>
               <p className="text-xs text-zinc-700 dark:text-zinc-200 leading-relaxed break-words">
                 {expense.notes}
@@ -260,25 +266,31 @@ export function ExpenseItem({
             <span className="inline-flex items-center gap-1 tabular-nums">
               <Calendar className="w-3 h-3 opacity-70" />
               <span>
-                Vencimento: <strong className="font-medium text-zinc-700 dark:text-zinc-200">{formatDueDate(expense.dueDate)}</strong>
+                {t.expenseItem.dueDate}:{' '}
+                <strong className="font-medium text-zinc-700 dark:text-zinc-200">
+                  {formatDueDate(expense.dueDate, settings.language)}
+                </strong>
                 {overdue && (
-                  <span className="text-orange-500 dark:text-orange-400"> · {daysOverdue}d atrasado</span>
+                  <span className="text-orange-500 dark:text-orange-400">
+                    {' '}
+                    · {t.expenseItem.daysOverdue(daysOverdue)}
+                  </span>
                 )}
               </span>
             </span>
 
             <span>
-              Tipo:{' '}
+              {t.expenseItem.type}:{' '}
               <strong className="font-medium text-zinc-700 dark:text-zinc-200">
-                {expense.type === 'fixed' ? 'Fixo mensal' : 'Variável'}
+                {expense.type === 'fixed' ? t.expenseItem.typeFixed : t.expenseItem.typeVariable}
               </strong>
             </span>
 
             {expense.paid && expense.paidAt && (
               <span className="tabular-nums">
-                Pago em:{' '}
+                {t.expenseItem.paidOn}:{' '}
                 <strong className="font-medium text-zinc-700 dark:text-zinc-200">
-                  {formatDueDate(expense.paidAt.slice(0, 10))}
+                  {formatDueDate(expense.paidAt.slice(0, 10), settings.language)}
                 </strong>
               </span>
             )}

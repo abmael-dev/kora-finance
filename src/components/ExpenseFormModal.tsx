@@ -62,6 +62,7 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
     currentMonth,
     categories,
     settings,
+    t,
     addExpense,
     updateExpense,
     parseVoiceExpense,
@@ -144,11 +145,14 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
     }
     setError(
       draft.cappedAmount
-        ? `O limite máximo é ${currencySymbol} ${formatAmountForInput(LIMITS.MAX_EXPENSE_AMOUNT, settings.currency)}.`
+        ? t.expenseForm.errAmountMax(
+            currencySymbol,
+            formatAmountForInput(LIMITS.MAX_EXPENSE_AMOUNT, settings.currency)
+          )
         : null
     )
     showToast({
-      title: 'Campos preenchidos por áudio',
+      title: t.expenseForm.voiceFilledTitle,
       description: draft.name,
       tone: 'success',
     })
@@ -162,22 +166,22 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
 
     const SpeechRecognition = getSpeechRecognitionCtor()
     if (!SpeechRecognition) {
-      setError('Reconhecimento de voz não é suportado neste navegador.')
+      setError(t.expenseForm.voiceUnsupported)
       return
     }
 
     if (typeof window !== 'undefined' && !window.isSecureContext) {
-      setError('O microfone exige HTTPS ou localhost neste navegador.')
+      setError(t.expenseForm.voiceSecureContext)
       return
     }
 
     setError(null)
     latestTranscriptRef.current = ''
-    setVoicePreview('Ouvindo... fale ex.: "Aluguel 1500 reais dia 5 fixo"')
+    setVoicePreview(t.expenseForm.voicePrompt)
 
     try {
       const recognition = new SpeechRecognition()
-      recognition.lang = 'pt-BR'
+      recognition.lang = t.speechLang
       recognition.continuous = false
       recognition.interimResults = true
       recognition.maxAlternatives = 1
@@ -199,11 +203,11 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
         setVoicePreview(null)
         recognitionRef.current = null
         if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-          setError('Permissão do microfone negada no navegador.')
+          setError(t.expenseForm.voiceDenied)
         } else if (event.error === 'no-speech') {
-          setError('Nenhuma fala detectada. Tente novamente.')
+          setError(t.expenseForm.voiceNoSpeech)
         } else if (event.error !== 'aborted') {
-          setError('Não foi possível capturar o áudio. Tente novamente.')
+          setError(t.expenseForm.voiceCaptureError)
         }
       }
 
@@ -223,7 +227,7 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
     } catch {
       setIsListening(false)
       setVoicePreview(null)
-      setError('Não foi possível iniciar o microfone.')
+      setError(t.expenseForm.voiceStartError)
     }
   }
 
@@ -237,7 +241,10 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
     setAmountValue(numericValue)
     setError(
       capped
-        ? `O limite máximo é ${currencySymbol} ${formatAmountForInput(LIMITS.MAX_EXPENSE_AMOUNT, settings.currency)}.`
+        ? t.expenseForm.errAmountMax(
+            currencySymbol,
+            formatAmountForInput(LIMITS.MAX_EXPENSE_AMOUNT, settings.currency)
+          )
         : null
     )
   }
@@ -246,25 +253,28 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
     e.preventDefault()
     const trimmedName = name.trim()
     if (!trimmedName) {
-      setError('Digite o nome do gasto.')
+      setError(t.expenseForm.errNameRequired)
       return
     }
     if (trimmedName.length > LIMITS.MAX_EXPENSE_NAME_LENGTH) {
-      setError(`O nome pode ter no máximo ${LIMITS.MAX_EXPENSE_NAME_LENGTH} caracteres.`)
+      setError(t.expenseForm.errNameMax(LIMITS.MAX_EXPENSE_NAME_LENGTH))
       return
     }
     if (amountValue <= 0) {
-      setError('Informe um valor maior que zero.')
+      setError(t.expenseForm.errAmountMin)
       return
     }
     if (amountValue > LIMITS.MAX_EXPENSE_AMOUNT) {
       setError(
-        `O valor máximo permitido é ${currencySymbol} ${formatAmountForInput(LIMITS.MAX_EXPENSE_AMOUNT, settings.currency)}.`
+        t.expenseForm.errAmountMax(
+          currencySymbol,
+          formatAmountForInput(LIMITS.MAX_EXPENSE_AMOUNT, settings.currency)
+        )
       )
       return
     }
     if (!dueDate) {
-      setError('Selecione a data de vencimento.')
+      setError(t.expenseForm.errDueDateRequired)
       return
     }
 
@@ -307,16 +317,16 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
               id="expense-modal-title"
               className="text-xl font-medium tracking-tight-display text-[#09090b] dark:text-white"
             >
-              {editingExpense ? 'Editar gasto' : 'Novo gasto'}
+              {editingExpense ? t.expenseForm.editTitle : t.expenseForm.newTitle}
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Anote e acompanhe como uma tarefa do seu mês.
+              {t.expenseForm.subtitle}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar formulário"
+            aria-label={t.expenseForm.closeForm}
             className="w-9 h-9 rounded-full bg-[#f7f8fa] dark:bg-[#27272a] flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -328,7 +338,7 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                Nome do gasto
+                {t.expenseForm.nameLabel}
               </label>
               <span className="text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums">
                 {name.length}/{LIMITS.MAX_EXPENSE_NAME_LENGTH}
@@ -343,17 +353,15 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
                   setName(e.target.value.slice(0, LIMITS.MAX_EXPENSE_NAME_LENGTH))
                   setError(null)
                 }}
-                placeholder="Ex.: Aluguel, Mercado..."
+                placeholder={t.expenseForm.namePlaceholder}
                 autoFocus
                 className="w-full h-12 rounded-2xl bg-[#f7f8fa] dark:bg-[#27272a] border border-black/10 dark:border-white/10 px-4 text-sm text-[#09090b] dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-[#09090b] dark:focus:border-[#cfff04] transition-colors"
               />
               <button
                 type="button"
                 onClick={handleToggleVoice}
-                aria-label={
-                  isListening ? 'Parar gravação de áudio' : 'Preencher gasto por áudio'
-                }
-                title={isListening ? 'Parar gravação' : 'Preencher por áudio'}
+                aria-label={isListening ? t.expenseForm.stopVoice : t.expenseForm.fillByVoice}
+                title={isListening ? t.expenseForm.stopRecording : t.expenseForm.fillByVoice}
                 className={`relative flex items-center justify-center w-12 h-12 rounded-2xl border shrink-0 transition-all cursor-pointer active:scale-95 ${
                   isListening
                     ? 'bg-[#cfff04] border-[#09090b] dark:border-[#cfff04] text-[#09090b] shadow-[0_0_0_4px_rgba(207,255,4,0.22)]'
@@ -378,7 +386,7 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-                Valor ({settings.currency})
+                {t.expenseForm.amountLabel(settings.currency)}
               </label>
               <div className="flex items-center h-12 rounded-2xl bg-[#f7f8fa] dark:bg-[#27272a] border border-black/10 dark:border-white/10 px-4 gap-2 focus-within:border-[#09090b] dark:focus-within:border-[#cfff04] transition-colors">
                 <span className="text-sm font-semibold text-zinc-500 dark:text-zinc-400 select-none shrink-0">
@@ -397,7 +405,7 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
 
             <div>
               <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-                Vencimento
+                {t.expenseForm.dueDateLabel}
               </label>
               <div className="relative">
                 <Calendar className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -414,7 +422,7 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
           {/* Type segmented toggle */}
           <div>
             <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-              Tipo de gasto
+              {t.expenseForm.typeLabel}
             </label>
             <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#f7f8fa] dark:bg-[#27272a] border border-black/[0.06] dark:border-white/[0.06]">
               <button
@@ -427,7 +435,7 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
                 }`}
               >
                 <Receipt className="w-3.5 h-3.5" />
-                <span>Variável</span>
+                <span>{t.expenseForm.variable}</span>
               </button>
               <button
                 type="button"
@@ -439,12 +447,12 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
                 }`}
               >
                 <Repeat className="w-3.5 h-3.5" />
-                <span>Fixo mensal</span>
+                <span>{t.expenseForm.fixedMonthly}</span>
               </button>
             </div>
             {type === 'fixed' && (
               <p className="text-[11px] text-[#7c9902] dark:text-[#cfff04] mt-1.5 px-1">
-                Gastos fixos aparecem automaticamente como pendentes nos meses seguintes.
+                {t.expenseForm.fixedHint}
               </p>
             )}
           </div>
@@ -452,7 +460,7 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
           {/* Category selector */}
           <div>
             <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-              Categoria
+              {t.expenseForm.categoryLabel}
             </label>
             <div className="flex flex-wrap gap-2">
               {categories.map((cat) => {
@@ -482,7 +490,8 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                Observação <span className="text-zinc-400">(opcional)</span>
+                {t.expenseForm.notesLabel}{' '}
+                <span className="text-zinc-400">{t.expenseForm.optional}</span>
               </label>
               <span className="text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums">
                 {notes.length}/{LIMITS.MAX_EXPENSE_NOTES_LENGTH}
@@ -493,7 +502,7 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
               maxLength={LIMITS.MAX_EXPENSE_NOTES_LENGTH}
               value={notes}
               onChange={(e) => setNotes(e.target.value.slice(0, LIMITS.MAX_EXPENSE_NOTES_LENGTH))}
-              placeholder="Ex.: Boleto no e-mail, débito automático, parcela 2/6..."
+              placeholder={t.expenseForm.notesPlaceholder}
               className="w-full rounded-2xl bg-[#f7f8fa] dark:bg-[#27272a] border border-black/10 dark:border-white/10 px-4 py-3 text-sm text-[#09090b] dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-[#09090b] dark:focus:border-[#cfff04] transition-colors resize-none"
             />
           </div>
@@ -511,13 +520,13 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
               onClick={onClose}
               className="h-12 px-5 rounded-full border border-black/10 dark:border-[#27272a] text-sm font-medium text-zinc-600 dark:text-zinc-300 hover:border-[#09090b] dark:hover:border-white transition-colors cursor-pointer"
             >
-              Cancelar
+              {t.expenseForm.cancel}
             </button>
             <button
               type="submit"
               className="flex-1 h-12 rounded-full bg-[#09090b] hover:bg-[#cfff04] text-white hover:text-[#09090b] dark:bg-[#cfff04] dark:text-[#09090b] dark:hover:bg-white text-sm font-semibold transition-all duration-200 active:scale-[0.99] cursor-pointer"
             >
-              {editingExpense ? 'Salvar alterações' : 'Adicionar gasto'}
+              {editingExpense ? t.expenseForm.saveChanges : t.expenseForm.addExpense}
             </button>
           </div>
         </form>

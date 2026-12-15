@@ -1,4 +1,4 @@
-import type { CurrencyCode, Expense, MonthKey } from '../types/finance'
+import type { CurrencyCode, Expense, LanguageCode, MonthKey } from '../types/finance'
 
 const CURRENCY_CONFIG: Record<
   CurrencyCode,
@@ -57,10 +57,15 @@ export function formatCurrency(value: number, currency: CurrencyCode = 'BRL'): s
   }).format(value)
 }
 
-export function formatCompactCurrency(value: number, currency: CurrencyCode = 'BRL'): string {
+export function formatCompactCurrency(
+  value: number,
+  currency: CurrencyCode = 'BRL',
+  language: LanguageCode = 'pt'
+): string {
   const cfg = CURRENCY_CONFIG[currency]
+  const locale = language === 'en' ? 'en-US' : language === 'es' ? 'es-ES' : 'pt-BR'
   if (Math.abs(value) >= 1000) {
-    return `${cfg.symbol} ${(value / 1000).toLocaleString('pt-BR', {
+    return `${cfg.symbol} ${(value / 1000).toLocaleString(locale, {
       maximumFractionDigits: 1,
     })}k`
   }
@@ -113,54 +118,89 @@ export function compareMonthKeys(a: MonthKey, b: MonthKey): number {
   return a.localeCompare(b)
 }
 
-const MONTHS_PT = [
-  'Janeiro',
-  'Fevereiro',
-  'Março',
-  'Abril',
-  'Maio',
-  'Junho',
-  'Julho',
-  'Agosto',
-  'Setembro',
-  'Outubro',
-  'Novembro',
-  'Dezembro',
-]
+const MONTHS_BY_LANG: Record<LanguageCode, string[]> = {
+  pt: [
+    'Janeiro',
+    'Fevereiro',
+    'Março',
+    'Abril',
+    'Maio',
+    'Junho',
+    'Julho',
+    'Agosto',
+    'Setembro',
+    'Outubro',
+    'Novembro',
+    'Dezembro',
+  ],
+  en: [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ],
+  es: [
+    'Enero',
+    'Febrero',
+    'Marzo',
+    'Abril',
+    'Mayo',
+    'Junio',
+    'Julio',
+    'Agosto',
+    'Septiembre',
+    'Octubre',
+    'Noviembre',
+    'Diciembre',
+  ],
+}
 
-const MONTHS_SHORT_PT = [
-  'Jan',
-  'Fev',
-  'Mar',
-  'Abr',
-  'Mai',
-  'Jun',
-  'Jul',
-  'Ago',
-  'Set',
-  'Out',
-  'Nov',
-  'Dez',
-]
+const MONTHS_SHORT_BY_LANG: Record<LanguageCode, string[]> = {
+  pt: ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'],
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  es: ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'],
+}
 
-export function getMonthLabel(monthKey: MonthKey, includeYear = true): string {
+export function getMonthLabel(
+  monthKey: MonthKey,
+  includeYear = true,
+  language: LanguageCode = 'pt'
+): string {
   const { year, month } = parseMonthKey(monthKey)
-  const name = MONTHS_PT[month - 1] ?? ''
+  const name = MONTHS_BY_LANG[language]?.[month - 1] ?? ''
   return includeYear ? `${name} ${year}` : name
 }
 
-export function getShortMonthLabel(monthKey: MonthKey, includeYear = false): string {
+export function getShortMonthLabel(
+  monthKey: MonthKey,
+  includeYear = false,
+  language: LanguageCode = 'pt'
+): string {
   const { year, month } = parseMonthKey(monthKey)
-  const name = MONTHS_SHORT_PT[month - 1] ?? ''
+  const name = MONTHS_SHORT_BY_LANG[language]?.[month - 1] ?? ''
   return includeYear ? `${name}/${String(year).slice(-2)}` : name
 }
 
-export function getMonthNameByIndex(monthIndex1To12: number): string {
-  return MONTHS_PT[monthIndex1To12 - 1] ?? ''
+export function getMonthNameByIndex(
+  monthIndex1To12: number,
+  language: LanguageCode = 'pt'
+): string {
+  return MONTHS_BY_LANG[language]?.[monthIndex1To12 - 1] ?? ''
 }
 
-export function getShortMonthNameByIndex(monthIndex1To12: number): string {
-  return MONTHS_SHORT_PT[monthIndex1To12 - 1] ?? ''
+export function getShortMonthNameByIndex(
+  monthIndex1To12: number,
+  language: LanguageCode = 'pt'
+): string {
+  return MONTHS_SHORT_BY_LANG[language]?.[monthIndex1To12 - 1] ?? ''
 }
 
 export function clampDayToMonth(year: number, month: number, day: number): string {
@@ -169,11 +209,11 @@ export function clampDayToMonth(year: number, month: number, day: number): strin
   return `${year}-${String(month).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`
 }
 
-export function formatDueDate(isoDate: string): string {
+export function formatDueDate(isoDate: string, language: LanguageCode = 'pt'): string {
   const parts = isoDate.split('-')
   if (parts.length !== 3) return isoDate
   const [, m, d] = parts
-  const monthShort = MONTHS_SHORT_PT[Number(m) - 1] ?? m
+  const monthShort = MONTHS_SHORT_BY_LANG[language]?.[Number(m) - 1] ?? m
   return `${d} ${monthShort}`
 }
 

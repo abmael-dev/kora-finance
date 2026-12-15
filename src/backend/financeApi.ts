@@ -1,3 +1,4 @@
+import { getTranslations } from '../i18n/translations'
 import type { AppSettings, Category, Expense, MonthKey } from '../types/finance'
 import {
   clampDayToMonth,
@@ -25,7 +26,7 @@ import { parseVoiceTranscriptToExpense, type VoiceExpenseDraft } from './voicePa
 
 const RATE_LIMIT_WINDOW_MS = 10_000
 const RATE_LIMIT_MAX_MUTATIONS = 80
-// Enforces closed-month + 100% paid rule for PDF export
+// Enforces closed-month rule for PDF export
 const TEMP_UNLOCK_PDF_PREVIEW = false
 
 export interface StorageStats {
@@ -42,7 +43,6 @@ export interface PdfExportStatus {
   unlocked: boolean
   monthEnded: boolean
   hasExpenses: boolean
-  allPaid: boolean
   reason?: string
 }
 
@@ -576,34 +576,29 @@ export class FinanceBackendApi {
     const monthKey = assertValidMonthKey(monthKeyRaw)
     const activeCurrentMonth = currentMonthOverride ?? getCurrentMonthKey()
     const allowedPdfMonths = this.getPdfSelectableMonths(activeCurrentMonth)
+    const t = getTranslations(this.state.settings.language)
     if (!allowedPdfMonths.includes(monthKey)) {
       return {
         unlocked: false,
         monthEnded: compareMonthKeys(monthKey, activeCurrentMonth) < 0,
         hasExpenses: false,
-        allPaid: false,
-        reason: 'O PDF está disponível apenas para o mês atual e os 2 meses anteriores.',
+        reason: t.exports.pdfOnlyLastMonths,
       }
     }
 
     const list = this.state.monthsData[monthKey] ?? []
     const hasExpenses = list.length > 0
-    const allPaid = hasExpenses && list.every((e) => e.paid)
     const monthEnded = compareMonthKeys(monthKey, activeCurrentMonth) < 0
-    const unlocked = TEMP_UNLOCK_PDF_PREVIEW ? hasExpenses : monthEnded && allPaid
+    const unlocked = TEMP_UNLOCK_PDF_PREVIEW ? hasExpenses : monthEnded && hasExpenses
 
     let reason: string | undefined
     if (!hasExpenses) {
-      reason = 'Nenhum gasto registrado neste mês.'
-    } else if (!monthEnded && !allPaid) {
-      reason = 'Liberado quando o mês acabar e todas as contas estiverem pagas.'
+      reason = t.exports.pdfNoExpenses
     } else if (!monthEnded) {
-      reason = 'Disponível assim que este mês encerrar.'
-    } else if (!allPaid) {
-      reason = 'Marque todas as contas deste mês como pagas para liberar o PDF.'
+      reason = t.exports.pdfMonthNotEnded
     }
 
-    return { unlocked, monthEnded, hasExpenses, allPaid, reason }
+    return { unlocked, monthEnded, hasExpenses, reason }
   }
 
   exportClosedMonthPdf(
@@ -613,31 +608,32 @@ export class FinanceBackendApi {
     this.checkRateLimit()
     const monthKey = assertValidMonthKey(monthKeyRaw)
     const status = this.getPdfExportStatus(monthKey, currentMonthOverride)
+    const language = this.state.settings.language
+    const t = getTranslations(language)
 
     if (!status.unlocked) {
-      throw new ValidationError(
-        status.reason ?? 'PDF disponível apenas após o fim do mês com tudo pago.'
-      )
+      throw new ValidationError(status.reason ?? t.exports.pdfUnavailable)
     }
 
     const categoryMap = new Map(this.state.categories.map((c) => [c.id, c.name]))
     const list = [...(this.state.monthsData[monthKey] ?? [])].sort((a, b) =>
       b.dueDate.localeCompare(a.dueDate)
     )
-    const totalPaid = list.reduce((sum, e) => sum + e.amount, 0)
+    const totalAmount = list.reduce((sum, e) => sum + e.amount, 0)
     const now = new Date()
     const generatedAtLabel = `${String(now.getDate()).padStart(2, '0')}/${String(
       now.getMonth() + 1
     ).padStart(2, '0')}/${now.getFullYear()}`
 
     const bytes = buildClosedMonthPdf({
-      monthLabel: getMonthLabel(monthKey),
+      monthLabel: getMonthLabel(monthKey, true, language),
       generatedAtLabel,
       currency: this.state.settings.currency,
-      totalPaid,
+      language,
+      totalAmount,
       expenses: list.map((expense) => ({
         expense,
-        categoryName: categoryMap.get(expense.categoryId) ?? 'Outros',
+        categoryName: categoryMap.get(expense.categoryId) ?? t.exports.csvFallbackCategory,
       })),
     })
 
@@ -650,6 +646,7 @@ export class FinanceBackendApi {
   exportStatementCsv(monthKeyRaw?: unknown): { filename: string; content: string } {
     const targetMonth =
       monthKeyRaw !== undefined ? assertValidMonthKey(monthKeyRaw) : null
+    const t = getTranslations(this.state.settings.language)
 
     const categoryMap = new Map(this.state.categories.map((c) => [c.id, c.name]))
     const monthKeys = targetMonth
@@ -662,18 +659,18 @@ export class FinanceBackendApi {
       .flatMap((mKey) => this.state.monthsData[mKey] ?? [])
       .sort((a, b) => b.dueDate.localeCompare(a.dueDate))
 
-    const rows: string[][] = [['vencimento', 'titulo', 'categoria', 'status', 'valor']]
+    const rows: string[][] = [[...t.exports.csvHeaders]]
 
     for (const exp of allExpenses) {
       const statusLabel = exp.paid
-        ? 'Pago'
+        ? t.exports.csvStatusPaid
         : isExpenseOverdue(exp)
-          ? 'Vencido'
-          : 'Pendente'
+          ? t.exports.csvStatusOverdue
+          : t.exports.csvStatusPending
       rows.push([
         exp.dueDate,
         exp.name,
-        categoryMap.get(exp.categoryId) ?? 'Outros',
+        categoryMap.get(exp.categoryId) ?? t.exports.csvFallbackCategory,
         statusLabel,
         this.formatCsvNumber(exp.amount),
       ])
@@ -699,6 +696,8 @@ export class FinanceBackendApi {
     }
     const rangeMonths = rangeMonthsRaw as EvolutionRangeMonths
     const endMonth = currentMonthOverride ?? getCurrentMonthKey()
+    const language = this.state.settings.language
+    const t = getTranslations(language)
 
     const keys: MonthKey[] = []
     for (let i = rangeMonths - 1; i >= 0; i--) {
@@ -716,7 +715,7 @@ export class FinanceBackendApi {
       const pending = Math.max(0, planned - paid)
       const progressRatio = planned > 0 ? Math.min(1, paid / planned) : 0
       return {
-        monthLabel: getMonthLabel(mKey),
+        monthLabel: getMonthLabel(mKey, true, language),
         planned,
         paid,
         pending,
@@ -727,7 +726,8 @@ export class FinanceBackendApi {
     const bytes = buildMonthlyEvolutionXlsx(
       rows,
       this.state.settings.currency,
-      `${rangeMonths} meses`
+      t.exports.xlsxMonthsLabel(rangeMonths),
+      language
     )
     return {
       filename: `kora-evolucao-${rangeMonths}m.xlsx`,

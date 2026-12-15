@@ -5,12 +5,14 @@ import type {
   CategoryIconName,
   CurrencyCode,
   Expense,
+  LanguageCode,
   MonthKey,
 } from '../types/finance'
 import { clampDayToMonth, parseMonthKey } from '../utils/formatters'
 import {
   ALLOWED_CATEGORY_ICONS,
   ALLOWED_CURRENCIES,
+  ALLOWED_LANGUAGES,
   LIMITS,
   ValidationError,
   assertValidMonthKey,
@@ -58,8 +60,8 @@ type CompactExpenseTuple = [
 // [id, name, color, icon, description?]
 type CompactCategoryTuple = [string, string, string, CategoryIconName, string?]
 
-// [theme(0=light|1=dark), currency]
-type CompactSettingsTuple = [0 | 1, CurrencyCode]
+// [theme(0=light|1=dark), currency, language?]
+type CompactSettingsTuple = [0 | 1, CurrencyCode, LanguageCode?]
 
 interface CompactDatabaseBlob {
   v: 2
@@ -225,7 +227,10 @@ export class CompactLocalDb {
 
     const theme = parsed.s?.[0] === 1 ? 'dark' : 'light'
     const currency = ALLOWED_CURRENCIES.has(parsed.s?.[1]) ? parsed.s[1] : 'BRL'
-    const settings: AppSettings = { theme, currency }
+    const rawLang = parsed.s?.[2]
+    const language: LanguageCode =
+      rawLang && ALLOWED_LANGUAGES.has(rawLang) ? rawLang : 'pt'
+    const settings: AppSettings = { theme, currency, language }
 
     const unpackedCategories = Array.isArray(parsed.c)
       ? parsed.c.map(unpackCategory).filter((c): c is Category => c !== null)
@@ -289,7 +294,11 @@ export class CompactLocalDb {
 
     const blob: CompactDatabaseBlob = {
       v: 2,
-      s: [snapshot.settings.theme === 'dark' ? 1 : 0, snapshot.settings.currency],
+      s: [
+        snapshot.settings.theme === 'dark' ? 1 : 0,
+        snapshot.settings.currency,
+        snapshot.settings.language ?? 'pt',
+      ],
       c: snapshot.categories.map(packCategory),
       m: compactMonths,
       ...(Object.keys(compactSkipped).length > 0 ? { k: compactSkipped } : {}),
@@ -335,6 +344,10 @@ export class CompactLocalDb {
               parsed.currency && ALLOWED_CURRENCIES.has(parsed.currency)
                 ? parsed.currency
                 : 'BRL',
+            language:
+              parsed.language && ALLOWED_LANGUAGES.has(parsed.language)
+                ? parsed.language
+                : 'pt',
           }
         }
       }

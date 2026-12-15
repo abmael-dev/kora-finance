@@ -1,4 +1,5 @@
-import type { CurrencyCode } from '../types/finance'
+import { getTranslations } from '../i18n/translations'
+import type { CurrencyCode, LanguageCode } from '../types/finance'
 
 /**
  * Zero-dependency OpenXML (.xlsx) generator with a native Excel Clustered Column Chart
@@ -135,15 +136,16 @@ function getExcelCurrencyFormat(currency: CurrencyCode): string {
 export function buildMonthlyEvolutionXlsx(
   rows: MonthlyEvolutionRow[],
   currency: CurrencyCode,
-  rangeLabel = ''
+  rangeLabel = '',
+  language: LanguageCode = 'pt'
 ): Uint8Array {
-  const sheetName = 'Evolucao'
+  const t = getTranslations(language)
+  const sheetName = t.exports.xlsxSheetName
   const lastDataRow = rows.length + 1 // row 1 = header, rows 2..N+1 = data
   const totalRow = lastDataRow + 1
   const currencyFmt = getExcelCurrencyFormat(currency)
-  const chartTitle = rangeLabel
-    ? `Evolução Mensal (${rangeLabel}) — Kora`
-    : 'Evolução Mensal — Kora'
+  const chartTitle = t.exports.xlsxChartTitle(rangeLabel)
+  const [hMonth, hPlanned, hPaid, hPending, hProgress] = t.exports.xlsxHeaders
 
   // Build worksheet rows
   const rowXmls: string[] = []
@@ -151,11 +153,11 @@ export function buildMonthlyEvolutionXlsx(
   // Header row (style 1: Obsidian bg + Volt bold text)
   rowXmls.push(
     `<row r="1" ht="24" customHeight="1">` +
-      `<c r="A1" t="inlineStr" s="1"><is><t>Mês</t></is></c>` +
-      `<c r="B1" t="inlineStr" s="1"><is><t>Previsto</t></is></c>` +
-      `<c r="C1" t="inlineStr" s="1"><is><t>Pago</t></is></c>` +
-      `<c r="D1" t="inlineStr" s="1"><is><t>Pendente</t></is></c>` +
-      `<c r="E1" t="inlineStr" s="1"><is><t>Progresso</t></is></c>` +
+      `<c r="A1" t="inlineStr" s="1"><is><t>${escapeXml(hMonth)}</t></is></c>` +
+      `<c r="B1" t="inlineStr" s="1"><is><t>${escapeXml(hPlanned)}</t></is></c>` +
+      `<c r="C1" t="inlineStr" s="1"><is><t>${escapeXml(hPaid)}</t></is></c>` +
+      `<c r="D1" t="inlineStr" s="1"><is><t>${escapeXml(hPending)}</t></is></c>` +
+      `<c r="E1" t="inlineStr" s="1"><is><t>${escapeXml(hProgress)}</t></is></c>` +
       `</row>`
   )
 
@@ -176,7 +178,7 @@ export function buildMonthlyEvolutionXlsx(
   if (rows.length > 0) {
     rowXmls.push(
       `<row r="${totalRow}" ht="22" customHeight="1">` +
-        `<c r="A${totalRow}" t="inlineStr" s="5"><is><t>Total</t></is></c>` +
+        `<c r="A${totalRow}" t="inlineStr" s="5"><is><t>${escapeXml(t.exports.xlsxTotal)}</t></is></c>` +
         `<c r="B${totalRow}" s="6"><f>SUM(B2:B${lastDataRow})</f></c>` +
         `<c r="C${totalRow}" s="6"><f>SUM(C2:C${lastDataRow})</f></c>` +
         `<c r="D${totalRow}" s="6"><f>SUM(D2:D${lastDataRow})</f></c>` +
