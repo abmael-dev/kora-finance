@@ -75,14 +75,29 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const toastTimers = useRef<Record<string, number>>({})
   const t = useMemo(() => getTranslations(settings.language), [settings.language])
 
-  // Sync theme class on document root
+  // Sync theme class on document root + Android system bars + browser theme-color
   useEffect(() => {
     const root = document.documentElement
-    if (settings.theme === 'dark') {
+    const isDark = settings.theme === 'dark'
+    if (isDark) {
       root.classList.add('dark')
     } else {
       root.classList.remove('dark')
     }
+
+    const bgColor = isDark ? '#09090b' : '#ffffff'
+    let themeMeta = document.querySelector('meta[name="theme-color"]')
+    if (!themeMeta) {
+      themeMeta = document.createElement('meta')
+      themeMeta.setAttribute('name', 'theme-color')
+      document.head.appendChild(themeMeta)
+    }
+    themeMeta.setAttribute('content', bgColor)
+
+    const nativeBars = (window as unknown as {
+      KoraSystemBars?: { setTheme?: (dark: boolean) => void }
+    }).KoraSystemBars
+    nativeBars?.setTheme?.(isDark)
   }, [settings.theme])
 
   // Sync document language and title

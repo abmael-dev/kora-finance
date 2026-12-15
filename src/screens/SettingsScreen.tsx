@@ -262,10 +262,6 @@ export function SettingsScreen() {
           })}
         </div>
       </section>
-
-      <footer className="text-center pb-2">
-        <p className="text-[11px] text-zinc-400 dark:text-zinc-500">{t.settings.footer}</p>
-      </footer>
     </div>
   )
 }
