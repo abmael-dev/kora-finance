@@ -46,7 +46,7 @@ export function BottomNav({ activeTab, onSelectTab, onOpenNewExpense }: BottomNa
           onClick={onOpenNewExpense}
           aria-label={t.nav.newExpense}
           title={t.nav.newExpense}
-          className="group -my-3 mx-1 flex items-center justify-center gap-1.5 h-13 px-4 rounded-full bg-[#cfff04] hover:bg-[#09090b] dark:hover:bg-white text-[#09090b] hover:text-[#cfff04] dark:hover:text-[#09090b] shadow-[0_8px_20px_rgba(207,255,4,0.38)] hover:shadow-[0_8px_20px_rgba(9,9,11,0.25)] border border-black/10 transition-all duration-200 active:scale-95 cursor-pointer"
+          className="group -my-3 mx-1 flex items-center justify-center gap-1.5 h-13 px-4 rounded-full bg-[#cfff04] hover:bg-[#09090b] dark:hover:bg-white text-[#09090b] hover:text-[#cfff04] dark:hover:text-[#09090b] border border-black/10 transition-all duration-200 active:scale-95 cursor-pointer"
         >
           <Plus className="w-5 h-5 transition-transform duration-200 group-hover:rotate-90" strokeWidth={2.5} />
           <span className="text-xs font-semibold tracking-tight hidden xs:inline sm:inline">

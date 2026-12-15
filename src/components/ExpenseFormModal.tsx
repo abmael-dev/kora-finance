@@ -42,6 +42,17 @@ interface SpeechRecognitionLike {
 
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike
 
+interface NativeKoraVoice {
+  start(lang: string): void
+  stop(): void
+}
+
+function getNativeKoraVoice(): NativeKoraVoice | null {
+  if (typeof window === 'undefined') return null
+  const w = window as unknown as { KoraVoice?: NativeKoraVoice }
+  return w.KoraVoice ?? null
+}
+
 function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   if (typeof window === 'undefined') return null
   const w = window as unknown as {
@@ -86,6 +97,7 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
     if (!open) {
       recognitionRef.current?.abort()
       recognitionRef.current = null
+      getNativeKoraVoice()?.stop()
       setIsListening(false)
       setVoicePreview(null)
       return
@@ -118,6 +130,11 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
     return () => {
       recognitionRef.current?.abort()
       recognitionRef.current = null
+      getNativeKoraVoice()?.stop()
+      const w = window as unknown as {
+        __koraVoiceEvent?: (type: string, payload: string) => void
+      }
+      delete w.__koraVoiceEvent
     }
   }, [])
 
@@ -159,8 +176,68 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
   }
 
   const handleToggleVoice = () => {
+    const nativeVoice = getNativeKoraVoice()
+
     if (isListening) {
-      recognitionRef.current?.stop()
+      if (nativeVoice) {
+        nativeVoice.stop()
+      } else {
+        recognitionRef.current?.stop()
+      }
+      return
+    }
+
+    if (nativeVoice) {
+      setError(null)
+      latestTranscriptRef.current = ''
+      setVoicePreview(t.expenseForm.voicePrompt)
+      setIsListening(true)
+
+      const w = window as unknown as {
+        __koraVoiceEvent?: (type: string, payload: string) => void
+      }
+      w.__koraVoiceEvent = (type, payload) => {
+        if (type === 'partial') {
+          const trimmed = payload.trim()
+          if (trimmed) {
+            latestTranscriptRef.current = trimmed
+            setVoicePreview(`"${trimmed}"`)
+          }
+          return
+        }
+        if (type === 'result') {
+          setIsListening(false)
+          setVoicePreview(null)
+          const spoken = payload.trim() || latestTranscriptRef.current.trim()
+          if (spoken) {
+            applyVoiceFromBackend(spoken)
+          }
+          return
+        }
+        if (type === 'error') {
+          setIsListening(false)
+          setVoicePreview(null)
+          if (payload === 'not-allowed') {
+            setError(t.expenseForm.voiceDenied)
+          } else if (payload === 'no-speech') {
+            setError(t.expenseForm.voiceNoSpeech)
+          } else if (payload === 'unsupported') {
+            setError(t.expenseForm.voiceUnsupported)
+          } else if (payload === 'start-error') {
+            setError(t.expenseForm.voiceStartError)
+          } else if (payload !== 'aborted') {
+            setError(t.expenseForm.voiceCaptureError)
+          }
+        }
+      }
+
+      try {
+        nativeVoice.start(t.speechLang)
+      } catch {
+        setIsListening(false)
+        setVoicePreview(null)
+        setError(t.expenseForm.voiceStartError)
+      }
       return
     }
 

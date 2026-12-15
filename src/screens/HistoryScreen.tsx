@@ -135,17 +135,11 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
   }, [monthOffset, evolutionRange, chartMonths, settings.language, t])
 
   const handleShiftEvolution = (delta: number) => {
-    setMonthOffset((prev) => {
-      const nextOffset = prev + delta
-      const nextEndMonth = shiftMonthKey(getCurrentMonthKey(), nextOffset)
-      setSelectedChartMonth(nextEndMonth)
-      return nextOffset
-    })
+    setMonthOffset((prev) => prev + delta)
   }
 
   const handleResetEvolution = () => {
     setMonthOffset(0)
-    setSelectedChartMonth(null)
   }
 
   const SWIPE_STEP_PX = 48
@@ -204,17 +198,21 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
     [chartMonths]
   )
 
-  const activeStat = useMemo(() => {
-    if (selectedChartMonth) {
-      const found = chartMonths.find((m) => m.monthKey === selectedChartMonth)
-      if (found) return found
+  const activeStat = useMemo<MonthStat | null>(() => {
+    const targetKey = selectedChartMonth ?? currentMonth
+    const existing = monthlyStats.find((m) => m.monthKey === targetKey)
+    if (existing) return existing
+    return {
+      monthKey: targetKey,
+      planned: 0,
+      paid: 0,
+      pending: 0,
+      totalCount: 0,
+      paidCount: 0,
+      progress: 0,
+      variationPct: null,
     }
-    return (
-      chartMonths.find((m) => m.monthKey === currentMonth) ??
-      chartMonths[chartMonths.length - 1] ??
-      null
-    )
-  }, [chartMonths, selectedChartMonth, currentMonth])
+  }, [monthlyStats, selectedChartMonth, currentMonth])
 
   const avgMonthly = useMemo(() => {
     const withData = chartMonths.filter((m) => m.planned > 0)
