@@ -3,11 +3,14 @@ import type { AppSettings, Category, Expense, MonthKey } from '../types/finance'
 import {
   clampDayToMonth,
   compareMonthKeys,
+  formatDueDate,
   generateId,
   getCurrentMonthKey,
   getMonthLabel,
+  getTodayISO,
   isExpenseOverdue,
   parseMonthKey,
+  shiftISODate,
   shiftMonthKey,
 } from '../utils/formatters'
 import { CompactLocalDb, type LocalDbSnapshot, type StorageLike } from './localDb'
@@ -35,9 +38,9 @@ export interface StorageStats {
   formattedSize: string
 }
 
-export type EvolutionRangeMonths = 3 | 6 | 12
+export type EvolutionRange = '7d' | '3m' | '6m'
 
-const ALLOWED_EVOLUTION_RANGES: ReadonlySet<number> = new Set([3, 6, 12])
+const ALLOWED_EVOLUTION_RANGES: ReadonlySet<string> = new Set(['7d', '3m', '6m'])
 
 export interface PdfExportStatus {
   unlocked: boolean
@@ -126,6 +129,7 @@ export class FinanceBackendApi {
       paidAt: null,
       notes: validated.notes,
       recurringGroupId: validated.type === 'fixed' ? generateId('rec') : undefined,
+      recurringEndMonth: validated.type === 'fixed' ? validated.recurringEndMonth : undefined,
       createdAt: new Date().toISOString(),
     }
 
@@ -170,6 +174,7 @@ export class FinanceBackendApi {
         validated.type === 'fixed'
           ? original.recurringGroupId ?? generateId('rec')
           : undefined,
+      recurringEndMonth: validated.type === 'fixed' ? validated.recurringEndMonth : undefined,
     }
 
     const nextMonths = { ...this.state.monthsData }
@@ -415,6 +420,12 @@ export class FinanceBackendApi {
 
     latestByGroup.forEach((sourceExp, groupId) => {
       if (existingGroupIds.has(groupId) || skippedGroupIds.has(groupId)) return
+      if (
+        sourceExp.recurringEndMonth &&
+        compareMonthKeys(targetMonth, sourceExp.recurringEndMonth) > 0
+      ) {
+        return
+      }
       const dayPart = Number(sourceExp.dueDate.split('-')[2]) || 10
       const nextDueDate = clampDayToMonth(year, month, dayPart)
       toAdd.push({
@@ -429,6 +440,7 @@ export class FinanceBackendApi {
         paidAt: null,
         notes: sourceExp.notes,
         recurringGroupId: groupId,
+        recurringEndMonth: sourceExp.recurringEndMonth,
         createdAt: new Date().toISOString(),
       })
     })
@@ -687,17 +699,56 @@ export class FinanceBackendApi {
   }
 
   exportMonthlyEvolutionXlsx(
-    rangeMonthsRaw: unknown = 6,
+    rangeRaw: unknown = '6m',
     currentMonthOverride?: MonthKey
   ): { filename: string; bytes: Uint8Array } {
     this.checkRateLimit()
-    if (typeof rangeMonthsRaw !== 'number' || !ALLOWED_EVOLUTION_RANGES.has(rangeMonthsRaw)) {
-      throw new ValidationError('Período inválido. Escolha 3, 6 ou 12 meses.')
+    if (typeof rangeRaw !== 'string' || !ALLOWED_EVOLUTION_RANGES.has(rangeRaw)) {
+      throw new ValidationError('Período inválido. Escolha 7 dias, 3 meses ou 6 meses.')
     }
-    const rangeMonths = rangeMonthsRaw as EvolutionRangeMonths
-    const endMonth = currentMonthOverride ?? getCurrentMonthKey()
+    const range = rangeRaw as EvolutionRange
     const language = this.state.settings.language
     const t = getTranslations(language)
+
+    if (range === '7d') {
+      const todayISO = getTodayISO()
+      const allExpenses = Object.values(this.state.monthsData).flat()
+      const rows: MonthlyEvolutionRow[] = []
+      for (let i = 6; i >= 0; i--) {
+        const dayISO = shiftISODate(todayISO, -i)
+        let planned = 0
+        let paid = 0
+        for (const e of allExpenses) {
+          if (e.dueDate === dayISO) {
+            planned += e.amount
+            if (e.paid) paid += e.amount
+          }
+        }
+        const pending = Math.max(0, planned - paid)
+        const progressRatio = planned > 0 ? Math.min(1, paid / planned) : 0
+        rows.push({
+          monthLabel: formatDueDate(dayISO, language),
+          planned,
+          paid,
+          pending,
+          progressRatio,
+        })
+      }
+
+      const bytes = buildMonthlyEvolutionXlsx(
+        rows,
+        this.state.settings.currency,
+        t.exports.xlsxDaysLabel(7),
+        language
+      )
+      return {
+        filename: 'kora-evolucao-7d.xlsx',
+        bytes,
+      }
+    }
+
+    const rangeMonths = range === '3m' ? 3 : 6
+    const endMonth = currentMonthOverride ?? getCurrentMonthKey()
 
     const keys: MonthKey[] = []
     for (let i = rangeMonths - 1; i >= 0; i--) {

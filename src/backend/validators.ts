@@ -127,6 +127,7 @@ export interface ValidatedExpensePayload {
   dueDate: string
   type: ExpenseType
   notes?: string
+  recurringEndMonth?: MonthKey
 }
 
 export function validateExpensePayload(
@@ -166,6 +167,21 @@ export function validateExpensePayload(
     }
   }
 
+  let recurringEndMonth: MonthKey | undefined
+  if (
+    type === 'fixed' &&
+    obj.recurringEndMonth !== undefined &&
+    obj.recurringEndMonth !== null &&
+    obj.recurringEndMonth !== ''
+  ) {
+    const validEnd = assertValidMonthKey(obj.recurringEndMonth)
+    const startMonth = dueDate.slice(0, 7)
+    if (validEnd < startMonth) {
+      throw new ValidationError('O mês final deve ser igual ou posterior ao mês de vencimento.')
+    }
+    recurringEndMonth = validEnd
+  }
+
   return {
     name,
     amount,
@@ -173,6 +189,7 @@ export function validateExpensePayload(
     dueDate,
     type,
     notes,
+    recurringEndMonth,
   }
 }
 
@@ -279,7 +296,9 @@ export function isValidStoredExpense(raw: unknown): raw is Expense {
     ISO_DATE_RE.test(e.dueDate) &&
     typeof e.type === 'string' &&
     ALLOWED_EXPENSE_TYPES.has(e.type as ExpenseType) &&
-    typeof e.paid === 'boolean'
+    typeof e.paid === 'boolean' &&
+    (e.recurringEndMonth === undefined ||
+      (typeof e.recurringEndMonth === 'string' && MONTH_KEY_RE.test(e.recurringEndMonth)))
   )
 }
 

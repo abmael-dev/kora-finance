@@ -9,7 +9,9 @@ import {
   formatCurrencyInputFromDigits,
   getCurrencyPlaceholder,
   getCurrencySymbol,
+  getMonthLabel,
   parseMonthKey,
+  shiftMonthKey,
 } from '../utils/formatters'
 import { CategoryIcon } from './CategoryIcon'
 
@@ -68,6 +70,16 @@ interface ExpenseFormModalProps {
   onClose: () => void
 }
 
+function buildDefaultEndDate(baseDueDate: string, monthsAhead = 5): string {
+  const parts = baseDueDate.split('-')
+  const baseMonthKey = parts.length === 3 ? `${parts[0]}-${parts[1]}` : ''
+  const day = parts.length === 3 ? Number(parts[2]) || 1 : 1
+  if (!baseMonthKey) return baseDueDate
+  const endMonthKey = shiftMonthKey(baseMonthKey, monthsAhead)
+  const { year, month } = parseMonthKey(endMonthKey)
+  return clampDayToMonth(year, month, day)
+}
+
 export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormModalProps) {
   const {
     currentMonth,
@@ -86,6 +98,8 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? '')
   const [dueDate, setDueDate] = useState('')
   const [type, setType] = useState<ExpenseType>('variable')
+  const [periodMode, setPeriodMode] = useState<'indefinite' | 'fixed_term'>('indefinite')
+  const [recurringEndDate, setRecurringEndDate] = useState('')
   const [notes, setNotes] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [isListening, setIsListening] = useState(false)
@@ -112,16 +126,28 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
       setCategoryId(editingExpense.categoryId)
       setDueDate(editingExpense.dueDate)
       setType(editingExpense.type)
+      if (editingExpense.type === 'fixed' && editingExpense.recurringEndMonth) {
+        const { year: endY, month: endM } = parseMonthKey(editingExpense.recurringEndMonth)
+        const dueDay = Number(editingExpense.dueDate.split('-')[2]) || 1
+        setPeriodMode('fixed_term')
+        setRecurringEndDate(clampDayToMonth(endY, endM, dueDay))
+      } else {
+        setPeriodMode('indefinite')
+        setRecurringEndDate(buildDefaultEndDate(editingExpense.dueDate))
+      }
       setNotes(editingExpense.notes ?? '')
     } else {
       const { year, month } = parseMonthKey(currentMonth)
       const todayDay = new Date().getDate()
+      const defaultDue = clampDayToMonth(year, month, todayDay)
       setName('')
       setAmountRaw('')
       setAmountValue(0)
       setCategoryId(categories[0]?.id ?? '')
-      setDueDate(clampDayToMonth(year, month, todayDay))
+      setDueDate(defaultDue)
       setType('variable')
+      setPeriodMode('indefinite')
+      setRecurringEndDate(buildDefaultEndDate(defaultDue))
       setNotes('')
     }
   }, [open, editingExpense, currentMonth, categories, settings.currency])
@@ -355,6 +381,15 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
       return
     }
 
+    let recurringEndMonth: string | undefined
+    if (type === 'fixed' && periodMode === 'fixed_term') {
+      if (!recurringEndDate || recurringEndDate.slice(0, 7) < dueDate.slice(0, 7)) {
+        setError(t.expenseForm.errEndDateInvalid)
+        return
+      }
+      recurringEndMonth = recurringEndDate.slice(0, 7)
+    }
+
     const payload: ExpenseInput = {
       name: trimmedName,
       amount: Number(amountValue.toFixed(2)),
@@ -362,6 +397,7 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
       dueDate,
       type,
       notes: notes.trim().slice(0, LIMITS.MAX_EXPENSE_NOTES_LENGTH) || undefined,
+      recurringEndMonth,
     }
 
     const ok = editingExpense
@@ -528,9 +564,69 @@ export function ExpenseFormModal({ open, editingExpense, onClose }: ExpenseFormM
               </button>
             </div>
             {type === 'fixed' && (
-              <p className="text-[11px] text-[#7c9902] dark:text-[#cfff04] mt-1.5 px-1">
-                {t.expenseForm.fixedHint}
-              </p>
+              <div className="mt-3 rounded-2xl bg-[#f7f8fa] dark:bg-[#27272a]/70 border border-black/[0.06] dark:border-white/[0.06] p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
+                    {t.expenseForm.fixedPeriodLabel}
+                  </span>
+                  <div className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-[#18181b] p-0.5 border border-black/[0.06] dark:border-white/[0.06]">
+                    <button
+                      type="button"
+                      onClick={() => setPeriodMode('indefinite')}
+                      className={`h-7 px-2.5 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
+                        periodMode === 'indefinite'
+                          ? 'bg-[#09090b] text-white dark:bg-[#cfff04] dark:text-[#09090b]'
+                          : 'text-zinc-500 dark:text-zinc-400 hover:text-[#09090b] dark:hover:text-white'
+                      }`}
+                    >
+                      {t.expenseForm.periodIndefinite}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPeriodMode('fixed_term')}
+                      className={`h-7 px-2.5 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
+                        periodMode === 'fixed_term'
+                          ? 'bg-[#09090b] text-white dark:bg-[#cfff04] dark:text-[#09090b]'
+                          : 'text-zinc-500 dark:text-zinc-400 hover:text-[#09090b] dark:hover:text-white'
+                      }`}
+                    >
+                      {t.expenseForm.periodFixedTerm}
+                    </button>
+                  </div>
+                </div>
+
+                {periodMode === 'fixed_term' ? (
+                  <div className="space-y-2">
+                    <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                      {t.expenseForm.fixedEndDateLabel}
+                    </label>
+                    <div className="relative">
+                      <Calendar className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="date"
+                        min={dueDate || undefined}
+                        value={recurringEndDate}
+                        onChange={(e) => {
+                          setRecurringEndDate(e.target.value)
+                          setError(null)
+                        }}
+                        className="w-full h-11 rounded-xl bg-white dark:bg-[#18181b] border border-black/10 dark:border-white/10 pl-10 pr-3 text-sm tabular-nums text-[#09090b] dark:text-white focus:outline-none focus:border-[#09090b] dark:focus:border-[#cfff04] transition-colors"
+                      />
+                    </div>
+                    {recurringEndDate && recurringEndDate.length >= 7 && (
+                      <p className="text-[11px] text-[#7c9902] dark:text-[#cfff04]">
+                        {t.expenseForm.fixedPeriodUntilHint(
+                          getMonthLabel(recurringEndDate.slice(0, 7), true, settings.language)
+                        )}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-[#7c9902] dark:text-[#cfff04]">
+                    {t.expenseForm.fixedHint}
+                  </p>
+                )}
+              </div>
             )}
           </div>
 

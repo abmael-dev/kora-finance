@@ -94,6 +94,15 @@ export function getTodayISO(): string {
   return `${y}-${m}-${d}`
 }
 
+export function shiftISODate(isoDate: string, deltaDays: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number)
+  const dt = new Date(y, (m || 1) - 1, (d || 1) + deltaDays)
+  const yy = dt.getFullYear()
+  const mm = String(dt.getMonth() + 1).padStart(2, '0')
+  const dd = String(dt.getDate()).padStart(2, '0')
+  return `${yy}-${mm}-${dd}`
+}
+
 export function getCurrentMonthKey(): MonthKey {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`

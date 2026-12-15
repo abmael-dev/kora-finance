@@ -8,7 +8,7 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
-import type { EvolutionRangeMonths } from '../backend/financeApi'
+import type { EvolutionRange } from '../backend/financeApi'
 import { CategoryIcon } from '../components/CategoryIcon'
 import { ExportModal } from '../components/ExportModal'
 import { useFinance } from '../context/FinanceContext'
@@ -17,9 +17,12 @@ import {
   compareMonthKeys,
   formatCompactCurrency,
   formatCurrency,
+  formatDueDate,
   getCurrentMonthKey,
   getMonthLabel,
   getShortMonthLabel,
+  getTodayISO,
+  shiftISODate,
   shiftMonthKey,
 } from '../utils/formatters'
 
@@ -27,7 +30,8 @@ interface HistoryScreenProps {
   onJumpToMonth: (monthKey: MonthKey) => void
 }
 
-interface MonthStat {
+interface PeriodBucketStat {
+  key: string // "YYYY-MM" for monthly or "YYYY-MM-DD" for daily
   monthKey: MonthKey
   planned: number
   paid: number
@@ -38,27 +42,40 @@ interface MonthStat {
   variationPct: number | null
 }
 
+const EVOLUTION_OPTIONS: EvolutionRange[] = ['7d', '3m', '6m']
+
 export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
   const { monthsData, currentMonth, categories, settings, t } = useFinance()
   const [selectedChartMonth, setSelectedChartMonth] = useState<MonthKey | null>(null)
-  const [evolutionRange, setEvolutionRange] = useState<EvolutionRangeMonths>(6)
-  const [monthOffset, setMonthOffset] = useState(0)
+  const [selectedChartDay, setSelectedChartDay] = useState<string | null>(null)
+  const [evolutionRange, setEvolutionRange] = useState<EvolutionRange>('6m')
+  const [periodOffset, setPeriodOffset] = useState(0)
+  const [committedOffset, setCommittedOffset] = useState(0)
   const [dragVisualX, setDragVisualX] = useState(0)
   const [isDraggingChart, setIsDraggingChart] = useState(false)
   const [exportModalOpen, setExportModalOpen] = useState(false)
+  const chartContainerRef = useRef<HTMLDivElement>(null)
+  const periodOffsetRef = useRef(0)
+  const dragVisualXRef = useRef(0)
   const touchStateRef = useRef<{
     startX: number
     startY: number
     lockedAxis: 'x' | 'y' | null
     didSwipe: boolean
+    stepPx: number
   }>({
     startX: 0,
     startY: 0,
     lockedAxis: null,
     didSwipe: false,
+    stepPx: 52,
   })
 
-  const monthlyStats = useMemo<MonthStat[]>(() => {
+  const isDaily = evolutionRange === '7d'
+  const bucketCount = isDaily ? 7 : evolutionRange === '3m' ? 3 : 6
+  const todayISO = getTodayISO()
+
+  const monthlyStats = useMemo<PeriodBucketStat[]>(() => {
     const keys = Object.keys(monthsData)
       .filter((k) => (monthsData[k]?.length ?? 0) > 0)
       .sort(compareMonthKeys)
@@ -86,6 +103,7 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
         prevPlanned > 0 ? Math.round(((planned - prevPlanned) / prevPlanned) * 100) : null
 
       return {
+        key: monthKey,
         monthKey,
         planned,
         paid,
@@ -103,15 +121,82 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
     })
   }, [monthsData])
 
-  const chartMonths = useMemo<MonthStat[]>(() => {
-    const endMonth = shiftMonthKey(getCurrentMonthKey(), monthOffset)
-    const statsMap = new Map(monthlyStats.map((m) => [m.monthKey, m]))
-    const result: MonthStat[] = []
-    for (let i = evolutionRange - 1; i >= 0; i--) {
+  const dailyStatsMap = useMemo(() => {
+    const byDay = new Map<string, { planned: number; paid: number; totalCount: number; paidCount: number }>()
+    for (const list of Object.values(monthsData)) {
+      for (const e of list) {
+        const prev = byDay.get(e.dueDate) ?? { planned: 0, paid: 0, totalCount: 0, paidCount: 0 }
+        prev.planned += e.amount
+        prev.totalCount += 1
+        if (e.paid) {
+          prev.paid += e.amount
+          prev.paidCount += 1
+        }
+        byDay.set(e.dueDate, prev)
+      }
+    }
+    const result = new Map<string, PeriodBucketStat>()
+    const sortedDays = Array.from(byDay.keys()).sort()
+    sortedDays.forEach((dayISO, idx) => {
+      const d = byDay.get(dayISO)!
+      const prevDay = idx > 0 ? byDay.get(sortedDays[idx - 1]) : null
+      const variationPct =
+        prevDay && prevDay.planned > 0
+          ? Math.round(((d.planned - prevDay.planned) / prevDay.planned) * 100)
+          : null
+      result.set(dayISO, {
+        key: dayISO,
+        monthKey: dayISO.slice(0, 7),
+        planned: d.planned,
+        paid: d.paid,
+        pending: d.planned - d.paid,
+        totalCount: d.totalCount,
+        paidCount: d.paidCount,
+        progress:
+          d.planned <= 0
+            ? 0
+            : d.paid >= d.planned
+              ? 100
+              : Math.min(99, Math.round((d.paid / d.planned) * 100)),
+        variationPct,
+      })
+    })
+    return result
+  }, [monthsData])
+
+  const buildWindowBuckets = (offset: number): PeriodBucketStat[] => {
+    if (isDaily) {
+      const endDay = shiftISODate(todayISO, offset)
+      const result: PeriodBucketStat[] = []
+      for (let i = 6; i >= 0; i--) {
+        const dayISO = shiftISODate(endDay, -i)
+        const existing = dailyStatsMap.get(dayISO)
+        result.push(
+          existing ?? {
+            key: dayISO,
+            monthKey: dayISO.slice(0, 7),
+            planned: 0,
+            paid: 0,
+            pending: 0,
+            totalCount: 0,
+            paidCount: 0,
+            progress: 0,
+            variationPct: null,
+          }
+        )
+      }
+      return result
+    }
+
+    const endMonth = shiftMonthKey(getCurrentMonthKey(), offset)
+    const statsMap = new Map(monthlyStats.map((m) => [m.key, m]))
+    const result: PeriodBucketStat[] = []
+    for (let i = bucketCount - 1; i >= 0; i--) {
       const mKey = shiftMonthKey(endMonth, -i)
       const existing = statsMap.get(mKey)
       result.push(
         existing ?? {
+          key: mKey,
           monthKey: mKey,
           planned: 0,
           paid: 0,
@@ -124,35 +209,70 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
       )
     }
     return result
-  }, [monthlyStats, evolutionRange, monthOffset])
+  }
+
+  const chartBuckets = useMemo<PeriodBucketStat[]>(
+    () => buildWindowBuckets(periodOffset),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [monthlyStats, dailyStatsMap, evolutionRange, periodOffset, todayISO]
+  )
+
+  const committedBuckets = useMemo<PeriodBucketStat[]>(
+    () => buildWindowBuckets(committedOffset),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [monthlyStats, dailyStatsMap, evolutionRange, committedOffset, todayISO]
+  )
 
   const periodRangeLabel = useMemo(() => {
-    if (monthOffset === 0) return t.history.lastMonths(evolutionRange)
-    const first = chartMonths[0]?.monthKey
-    const last = chartMonths[chartMonths.length - 1]?.monthKey
-    if (!first || !last) return t.history.lastMonths(evolutionRange)
+    if (committedOffset === 0) {
+      return isDaily ? t.history.lastDays(7) : t.history.lastMonths(bucketCount)
+    }
+    const first = committedBuckets[0]?.key
+    const last = committedBuckets[committedBuckets.length - 1]?.key
+    if (!first || !last) {
+      return isDaily ? t.history.lastDays(7) : t.history.lastMonths(bucketCount)
+    }
+    if (isDaily) {
+      return `${formatDueDate(first, settings.language)} – ${formatDueDate(last, settings.language)}`
+    }
     return `${getShortMonthLabel(first, true, settings.language)} – ${getShortMonthLabel(last, true, settings.language)}`
-  }, [monthOffset, evolutionRange, chartMonths, settings.language, t])
+  }, [committedOffset, isDaily, bucketCount, committedBuckets, settings.language, t])
 
-  const handleShiftEvolution = (delta: number) => {
-    setMonthOffset((prev) => prev + delta)
+  const handleSelectRange = (nextRange: EvolutionRange) => {
+    setEvolutionRange(nextRange)
+    periodOffsetRef.current = 0
+    setPeriodOffset(0)
+    setCommittedOffset(0)
+  }
+
+  const handleShiftEvolution = (delta: number, commit = true) => {
+    const nextOffset = periodOffsetRef.current + delta
+    periodOffsetRef.current = nextOffset
+    setPeriodOffset(nextOffset)
+    if (commit) {
+      setCommittedOffset(nextOffset)
+    }
   }
 
   const handleResetEvolution = () => {
-    setMonthOffset(0)
+    periodOffsetRef.current = 0
+    setPeriodOffset(0)
+    setCommittedOffset(0)
   }
-
-  const SWIPE_STEP_PX = 48
 
   const handleChartTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     const touch = e.touches[0]
     if (!touch) return
+    const width = chartContainerRef.current?.clientWidth ?? 320
+    const stepPx = Math.max(36, Math.min(84, width / bucketCount))
     touchStateRef.current = {
       startX: touch.clientX,
       startY: touch.clientY,
       lockedAxis: null,
       didSwipe: false,
+      stepPx,
     }
+    dragVisualXRef.current = 0
     setIsDraggingChart(true)
   }
 
@@ -164,45 +284,73 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
     const dy = touch.clientY - state.startY
 
     if (!state.lockedAxis) {
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return
       state.lockedAxis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y'
     }
 
     if (state.lockedAxis !== 'x') return
 
-    // Continuous finger drag: every SWIPE_STEP_PX shifts 1 month
-    if (Math.abs(dx) >= SWIPE_STEP_PX) {
-      const steps = Math.trunc(dx / SWIPE_STEP_PX)
-      // Dragging left (dx < 0) moves forward to next month (+1); dragging right moves backward (-1)
-      handleShiftEvolution(-steps)
-      state.startX += steps * SWIPE_STEP_PX
+    const stepPx = state.stepPx
+    if (Math.abs(dx) >= stepPx) {
+      const steps = Math.trunc(dx / stepPx)
+      handleShiftEvolution(-steps, false)
+      state.startX += steps * stepPx
       state.didSwipe = true
       const remainder = touch.clientX - state.startX
-      setDragVisualX(Math.max(-24, Math.min(24, remainder * 0.45)))
+      dragVisualXRef.current = remainder
+      setDragVisualX(remainder)
     } else {
-      if (Math.abs(dx) > 10) {
+      if (Math.abs(dx) > 8) {
         state.didSwipe = true
       }
-      setDragVisualX(Math.max(-24, Math.min(24, dx * 0.45)))
+      dragVisualXRef.current = dx
+      setDragVisualX(dx)
     }
   }
 
   const handleChartTouchEnd = () => {
+    const state = touchStateRef.current
+    if (state.lockedAxis === 'x') {
+      const residual = dragVisualXRef.current
+      if (Math.abs(residual) > state.stepPx * 0.35) {
+        handleShiftEvolution(residual < 0 ? 1 : -1, false)
+      }
+      setCommittedOffset(periodOffsetRef.current)
+    }
+    dragVisualXRef.current = 0
     setIsDraggingChart(false)
     setDragVisualX(0)
-    touchStateRef.current.lockedAxis = null
+    state.lockedAxis = null
   }
 
   const maxVal = useMemo(
-    () => Math.max(...chartMonths.map((m) => m.planned), 1),
-    [chartMonths]
+    () => Math.max(...chartBuckets.map((m) => m.planned), 1),
+    [chartBuckets]
   )
 
-  const activeStat = useMemo<MonthStat | null>(() => {
+  const activeStat = useMemo<PeriodBucketStat | null>(() => {
+    if (isDaily) {
+      const targetDay = selectedChartDay ?? todayISO
+      const existing = dailyStatsMap.get(targetDay)
+      if (existing) return existing
+      return {
+        key: targetDay,
+        monthKey: targetDay.slice(0, 7),
+        planned: 0,
+        paid: 0,
+        pending: 0,
+        totalCount: 0,
+        paidCount: 0,
+        progress: 0,
+        variationPct: null,
+      }
+    }
+
     const targetKey = selectedChartMonth ?? currentMonth
-    const existing = monthlyStats.find((m) => m.monthKey === targetKey)
+    const existing = monthlyStats.find((m) => m.key === targetKey)
     if (existing) return existing
     return {
+      key: targetKey,
       monthKey: targetKey,
       planned: 0,
       paid: 0,
@@ -212,24 +360,26 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
       progress: 0,
       variationPct: null,
     }
-  }, [monthlyStats, selectedChartMonth, currentMonth])
+  }, [isDaily, selectedChartDay, todayISO, dailyStatsMap, monthlyStats, selectedChartMonth, currentMonth])
 
-  const avgMonthly = useMemo(() => {
-    const withData = chartMonths.filter((m) => m.planned > 0)
+  const avgValue = useMemo(() => {
+    const withData = committedBuckets.filter((m) => m.planned > 0)
     if (withData.length === 0) return 0
     const sum = withData.reduce((acc, m) => acc + m.planned, 0)
     return sum / withData.length
-  }, [chartMonths])
+  }, [committedBuckets])
 
-  const periodComparisonMonths = useMemo(
-    () => chartMonths.filter((m) => m.totalCount > 0).reverse(),
-    [chartMonths]
+  const periodComparisonItems = useMemo(
+    () => committedBuckets.filter((m) => m.totalCount > 0).reverse(),
+    [committedBuckets]
   )
 
-  // Category breakdown for the selected/active month
+  // Category breakdown for the selected/active period
   const categoryBreakdown = useMemo(() => {
     if (!activeStat) return []
-    const list = monthsData[activeStat.monthKey] ?? []
+    const list = isDaily
+      ? (monthsData[activeStat.monthKey] ?? []).filter((e) => e.dueDate === activeStat.key)
+      : monthsData[activeStat.monthKey] ?? []
     const totals = new Map<string, number>()
     for (const e of list) {
       totals.set(e.categoryId, (totals.get(e.categoryId) ?? 0) + e.amount)
@@ -242,7 +392,19 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
       }))
       .filter((item) => item.total > 0)
       .sort((a, b) => b.total - a.total)
-  }, [activeStat, monthsData, categories])
+  }, [activeStat, isDaily, monthsData, categories])
+
+  const activeFullLabel = activeStat
+    ? isDaily
+      ? formatDueDate(activeStat.key, settings.language)
+      : getMonthLabel(activeStat.monthKey, true, settings.language)
+    : ''
+
+  const activeShortLabel = activeStat
+    ? isDaily
+      ? formatDueDate(activeStat.key, settings.language)
+      : getMonthLabel(activeStat.monthKey, false, settings.language)
+    : ''
 
   if (monthlyStats.length === 0) {
     return (
@@ -298,33 +460,28 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-2xl bg-[#f7f8fa] dark:bg-[#18181b] border border-black/10 dark:border-[#27272a] p-4">
           <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-            {t.history.monthlyAvg}
+            {isDaily ? t.history.dailyAvg : t.history.monthlyAvg}
           </p>
           <p className="text-lg sm:text-xl font-bold tabular-nums tracking-tight mt-1 text-[#09090b] dark:text-white">
-            {formatCurrency(avgMonthly, settings.currency)}
+            {formatCurrency(avgValue, settings.currency)}
           </p>
           <p className="text-[11px] text-zinc-400 mt-0.5 tabular-nums">{periodRangeLabel}</p>
         </div>
 
         <div className="rounded-2xl bg-[#f7f8fa] dark:bg-[#18181b] border border-black/10 dark:border-[#27272a] p-4">
           <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-            {t.history.selectedMonth}
+            {isDaily ? t.history.selectedDay : t.history.selectedMonth}
           </p>
           <p className="text-lg sm:text-xl font-bold tabular-nums tracking-tight mt-1 text-[#09090b] dark:text-white">
             {activeStat ? formatCurrency(activeStat.planned, settings.currency) : '—'}
           </p>
           <p className="text-[11px] text-[#7c9902] dark:text-[#cfff04] font-medium mt-0.5">
-            {activeStat
-              ? t.history.selectedMonthMeta(
-                  getMonthLabel(activeStat.monthKey, false, settings.language),
-                  activeStat.progress
-                )
-              : ''}
+            {activeStat ? t.history.selectedMonthMeta(activeShortLabel, activeStat.progress) : ''}
           </p>
         </div>
       </div>
 
-      {/* Interactive Monthly Evolution Chart (Obsidian Showcase) */}
+      {/* Interactive Evolution Chart (Obsidian Showcase) */}
       <section className="rounded-3xl bg-[#09090b] dark:bg-[#18181b] text-white p-5 border border-black/10 dark:border-[#27272a]">
         <div className="flex items-center justify-between gap-2 mb-3.5">
           <div>
@@ -332,9 +489,7 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
               <TrendingUp className="w-3.5 h-3.5 text-[#cfff04]" />
               {t.history.monthlyEvolution}
             </p>
-            <p className="text-sm font-semibold mt-0.5">
-              {activeStat ? getMonthLabel(activeStat.monthKey, true, settings.language) : ''}
-            </p>
+            <p className="text-sm font-semibold mt-0.5">{activeFullLabel}</p>
           </div>
           <div className="flex items-center gap-3 text-[11px] text-zinc-400">
             <span className="inline-flex items-center gap-1">
@@ -348,30 +503,34 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
           </div>
         </div>
 
-        {/* Period Filter (3M / 6M / 12M) + Month Navigation Arrows */}
+        {/* Period Filter (7D / 3M / 6M) + Desktop Navigation Arrows */}
         <div className="flex items-center justify-between gap-2 mb-4">
           <div className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] p-1">
-            {([3, 6, 12] as EvolutionRangeMonths[]).map((months) => {
-              const active = evolutionRange === months
+            {EVOLUTION_OPTIONS.map((range) => {
+              const active = evolutionRange === range
+              const label =
+                range === '7d'
+                  ? t.history.daysLabel(7)
+                  : t.history.monthsLabel(range === '3m' ? 3 : 6)
               return (
                 <button
-                  key={months}
+                  key={range}
                   type="button"
-                  onClick={() => setEvolutionRange(months)}
+                  onClick={() => handleSelectRange(range)}
                   className={`h-7 px-3 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#cfff04] text-[#09090b]'
                       : 'text-zinc-400 hover:text-white'
                   }`}
                 >
-                  {t.history.monthsLabel(months)}
+                  {label}
                 </button>
               )
             })}
           </div>
 
           <div className="inline-flex items-center gap-1">
-            {monthOffset !== 0 && (
+            {periodOffset !== 0 && (
               <button
                 type="button"
                 onClick={handleResetEvolution}
@@ -400,8 +559,9 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
           </div>
         </div>
 
-        {/* Bar chart (supports finger drag on mobile/tablet) */}
+        {/* Bar chart (supports fluid finger drag on mobile/tablet) */}
         <div
+          ref={chartContainerRef}
           className="overflow-hidden touch-pan-y select-none"
           onTouchStart={handleChartTouchStart}
           onTouchMove={handleChartTouchMove}
@@ -409,43 +569,56 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
           onTouchCancel={handleChartTouchEnd}
         >
           <div
-            className={`grid items-end h-44 pt-4 ${evolutionRange === 12 ? 'gap-1' : 'gap-2'} ${
-              isDraggingChart ? '' : 'transition-transform duration-200 ease-out'
-            }`}
+            className="grid items-end h-44 pt-4 gap-2 will-change-transform"
             style={{
-              gridTemplateColumns: `repeat(${chartMonths.length}, minmax(0px, 1fr))`,
-              transform: `translateX(${dragVisualX}px)`,
+              gridTemplateColumns: `repeat(${chartBuckets.length}, minmax(0px, 1fr))`,
+              transform: `translate3d(${dragVisualX}px, 0, 0)`,
+              transition: isDraggingChart
+                ? 'none'
+                : 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
           >
-            {chartMonths.map((item) => {
-              const isSelected = activeStat?.monthKey === item.monthKey
+            {chartBuckets.map((item) => {
+              const isSelected = activeStat?.key === item.key
               const plannedHeight =
                 item.planned > 0 ? Math.max(10, Math.round((item.planned / maxVal) * 100)) : 4
               const paidHeight = item.planned > 0 ? Math.round((item.paid / maxVal) * 100) : 0
+              const barLabel = isDaily
+                ? formatDueDate(item.key, settings.language)
+                : getShortMonthLabel(item.monthKey, false, settings.language)
 
               return (
                 <button
-                  key={item.monthKey}
+                  key={item.key}
                   type="button"
                   onClick={() => {
                     if (touchStateRef.current.didSwipe) {
                       touchStateRef.current.didSwipe = false
                       return
                     }
-                    setSelectedChartMonth(item.monthKey)
+                    if (isDaily) {
+                      setSelectedChartDay(item.key)
+                    } else {
+                      setSelectedChartMonth(item.monthKey)
+                    }
                   }}
                   className="group flex flex-col items-center h-full justify-end gap-2 cursor-pointer focus:outline-none min-w-0"
                 >
                   <span
-                    className={`${
-                      evolutionRange === 12 ? 'text-[9px]' : 'text-[10px]'
-                    } font-medium tabular-nums transition-colors truncate max-w-full ${
-                      isSelected ? 'text-[#cfff04]' : 'text-zinc-500 group-hover:text-zinc-300'
-                    }`}
+                    className="text-[10px] font-medium tabular-nums transition-colors truncate max-w-full"
+                    style={{
+                      color: isSelected ? '#cfff04' : undefined,
+                    }}
                   >
-                    {item.planned > 0
-                      ? formatCompactCurrency(item.planned, settings.currency, settings.language)
-                      : '—'}
+                    <span
+                      className={
+                        isSelected ? 'text-[#cfff04]' : 'text-zinc-500 group-hover:text-zinc-300'
+                      }
+                    >
+                      {item.planned > 0
+                        ? formatCompactCurrency(item.planned, settings.currency, settings.language)
+                        : '—'}
+                    </span>
                   </span>
 
                   <div className="relative w-full max-w-[40px] h-28 flex items-end justify-center">
@@ -472,12 +645,12 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
 
                   <span
                     className={`${
-                      evolutionRange === 12 ? 'text-[9px]' : 'text-[11px]'
-                    } font-medium transition-colors ${
+                      isDaily ? 'text-[10px]' : 'text-[11px]'
+                    } font-medium transition-colors truncate max-w-full ${
                       isSelected ? 'text-white' : 'text-zinc-500 group-hover:text-zinc-300'
                     }`}
                   >
-                    {getShortMonthLabel(item.monthKey, false, settings.language)}
+                    {barLabel}
                   </span>
                 </button>
               )
@@ -491,13 +664,11 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
         </p>
       </section>
 
-      {/* Category Breakdown for Active Month */}
+      {/* Category Breakdown for Active Period */}
       {categoryBreakdown.length > 0 && activeStat && (
         <section className="rounded-3xl bg-white dark:bg-[#18181b] border border-black/10 dark:border-[#27272a] p-5">
           <h2 className="text-sm font-semibold text-[#09090b] dark:text-white mb-3.5">
-            {t.history.whereMoneyWent(
-              getMonthLabel(activeStat.monthKey, false, settings.language)
-            )}
+            {t.history.whereMoneyWent(activeShortLabel)}
           </h2>
           <div className="space-y-3">
             {categoryBreakdown.slice(0, 5).map(({ category, total, share }) => (
@@ -529,19 +700,22 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
         </section>
       )}
 
-      {/* Month-by-Month Comparison List (respects 3M / 6M / 12M filter & arrow navigation) */}
+      {/* Comparison List (respects 7D / 3M / 6M filter & committed offset) */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between px-1">
           <h2 className="text-sm font-semibold text-[#09090b] dark:text-white">
-            {t.history.comparisonByMonth}
+            {isDaily ? t.history.comparisonByDay : t.history.comparisonByMonth}
           </h2>
           <span className="text-[11px] text-zinc-400 dark:text-zinc-500">{periodRangeLabel}</span>
         </div>
-        {periodComparisonMonths.map((stat) => {
-          const isCurrent = stat.monthKey === currentMonth
+        {periodComparisonItems.map((stat) => {
+          const isCurrent = isDaily ? stat.key === todayISO : stat.monthKey === currentMonth
+          const rowLabel = isDaily
+            ? formatDueDate(stat.key, settings.language)
+            : getMonthLabel(stat.monthKey, true, settings.language)
           return (
             <button
-              key={stat.monthKey}
+              key={stat.key}
               type="button"
               onClick={() => onJumpToMonth(stat.monthKey)}
               className="w-full text-left rounded-2xl bg-white dark:bg-[#18181b] border border-black/10 dark:border-[#27272a] hover:border-[#09090b] dark:hover:border-[#cfff04] p-4 transition-all cursor-pointer group"
@@ -550,11 +724,11 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
                 <div>
                   <div className="flex items-center gap-2">
                     <p className="text-sm font-semibold text-[#09090b] dark:text-white">
-                      {getMonthLabel(stat.monthKey, true, settings.language)}
+                      {rowLabel}
                     </p>
                     {isCurrent && (
                       <span className="rounded-full bg-[#cfff04] text-[#09090b] text-[10px] font-semibold px-2 py-0.5">
-                        {t.history.currentBadge}
+                        {isDaily ? t.history.todayBadge : t.history.currentBadge}
                       </span>
                     )}
                   </div>

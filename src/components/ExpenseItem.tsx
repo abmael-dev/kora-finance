@@ -15,6 +15,7 @@ import {
   formatCurrency,
   formatDueDate,
   getDaysOverdue,
+  getShortMonthLabel,
   isExpenseOverdue,
 } from '../utils/formatters'
 import { CategoryIcon } from './CategoryIcon'
@@ -169,7 +170,13 @@ export function ExpenseItem({
                 {expense.type === 'fixed' && (
                   <span className="inline-flex items-center gap-1 text-[10px] leading-none font-medium text-zinc-500 dark:text-zinc-400">
                     <Repeat className="w-2.5 h-2.5 shrink-0" />
-                    <span>{t.expenseItem.fixed}</span>
+                    <span>
+                      {expense.recurringEndMonth
+                        ? `${t.expenseItem.fixed} · ${t.expenseItem.untilMonth(
+                            getShortMonthLabel(expense.recurringEndMonth, true, settings.language)
+                          )}`
+                        : t.expenseItem.fixed}
+                    </span>
                   </span>
                 )}
               </div>
@@ -282,7 +289,13 @@ export function ExpenseItem({
             <span>
               {t.expenseItem.type}:{' '}
               <strong className="font-medium text-zinc-700 dark:text-zinc-200">
-                {expense.type === 'fixed' ? t.expenseItem.typeFixed : t.expenseItem.typeVariable}
+                {expense.type === 'fixed'
+                  ? expense.recurringEndMonth
+                    ? `${t.expenseItem.typeFixed} (${t.expenseItem.untilMonth(
+                        getShortMonthLabel(expense.recurringEndMonth, true, settings.language)
+                      )})`
+                    : t.expenseItem.typeFixed
+                  : t.expenseItem.typeVariable}
               </strong>
             </span>
 

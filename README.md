@@ -15,7 +15,7 @@ Faça o download do APK mais recente diretamente na aba de Releases:
 - **Checklist mensal por vencimento**: gastos agrupados cronologicamente por dia (`10 Dez`, `15 Dez`), com barra de progresso baseada no valor pago sobre o total previsto e visualização rápida de detalhes ao tocar no card.
 - **Preenchimento por áudio**: botão de microfone que captura sua fala e preenche nome, valor, vencimento, tipo, categoria e observação com validação estrita no backend local.
 - **Gastos fixos e variáveis**: contas fixas são replicadas automaticamente para os meses seguintes como pendentes.
-- **Histórico e exportação**: gráfico interativo de evolução mensal (`3 / 6 / 12 meses`) com navegação entre meses (arrastando com o dedo no celular/tablet ou pelas setas no desktop), distribuição por categoria e exportação em **CSV** (extrato), **XLSX** (evolução com gráfico nativo) e **PDF** (relatório de mês encerrado).
+- **Histórico e exportação**: gráfico interativo de evolução (`7 dias / 3 meses / 6 meses`) com navegação fluida (arrastando com o dedo no celular/tablet ou pelas setas no desktop), distribuição por categoria e exportação em **CSV** (extrato), **XLSX** (evolução com gráfico nativo) e **PDF** (relatório de mês encerrado).
 - **Personalização**: tema Claro e Escuro (*Obsidian & Volt*), idiomas **Português**, **English** e **Español**, suporte a **BRL (`R$`)**, **USD (`$`)** e **EUR (`€`)** com máscara automática e categorias customizáveis.
 - **Armazenamento local compacto e seguro**: banco local (`kora:v2`) otimizado em tuplas para ocupar o mínimo de espaço no celular, com validação Zero-Trust, sanitização anti-XSS, limites rígidos e headers HTTP de segurança.
 

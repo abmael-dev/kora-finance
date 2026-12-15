@@ -50,6 +50,8 @@ export interface Expense {
   notes?: string
   /** Links recurring fixed expenses across months */
   recurringGroupId?: string
+  /** Optional inclusive end month ("YYYY-MM") for fixed expenses; undefined = indefinite */
+  recurringEndMonth?: MonthKey
   createdAt: string
 }
 

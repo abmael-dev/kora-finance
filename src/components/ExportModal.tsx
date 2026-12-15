@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import type { EvolutionRangeMonths } from '../backend/financeApi'
+import type { EvolutionRange } from '../backend/financeApi'
 import { useFinance } from '../context/FinanceContext'
 import type { MonthKey } from '../types/finance'
 import { getMonthLabel, getShortMonthLabel } from '../utils/formatters'
@@ -18,11 +18,11 @@ interface ExportModalProps {
   open: boolean
   initialMonth: MonthKey
   availableMonths: MonthKey[]
-  initialEvolutionRange: EvolutionRangeMonths
+  initialEvolutionRange: EvolutionRange
   onClose: () => void
 }
 
-const EVOLUTION_RANGES: EvolutionRangeMonths[] = [3, 6, 12]
+const EVOLUTION_RANGES: EvolutionRange[] = ['7d', '3m', '6m']
 
 export function ExportModal({
   open,
@@ -44,7 +44,7 @@ export function ExportModal({
   const pdfMonths = useMemo(() => getPdfSelectableMonths(), [getPdfSelectableMonths])
   const [selectedStatementMonth, setSelectedStatementMonth] = useState<MonthKey>(initialMonth)
   const [evolutionRange, setEvolutionRange] =
-    useState<EvolutionRangeMonths>(initialEvolutionRange)
+    useState<EvolutionRange>(initialEvolutionRange)
   const [selectedPdfMonth, setSelectedPdfMonth] = useState<MonthKey>(
     pdfMonths.includes(initialMonth) ? initialMonth : pdfMonths[pdfMonths.length - 1]
   )
@@ -160,7 +160,11 @@ export function ExportModal({
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-[#09090b] dark:text-white truncate">
-                    {t.exportModal.evolutionTitle(evolutionRange)}
+                    {t.exportModal.evolutionTitle(
+                      evolutionRange === '7d'
+                        ? t.exportModal.daysOption(7)
+                        : t.exportModal.monthsOption(evolutionRange === '3m' ? 3 : 6)
+                    )}
                   </p>
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                     {t.exportModal.evolutionDesc}
@@ -178,20 +182,24 @@ export function ExportModal({
             </div>
 
             <div className="grid grid-cols-3 gap-1.5">
-              {EVOLUTION_RANGES.map((months) => {
-                const active = evolutionRange === months
+              {EVOLUTION_RANGES.map((range) => {
+                const active = evolutionRange === range
+                const label =
+                  range === '7d'
+                    ? t.exportModal.daysOption(7)
+                    : t.exportModal.monthsOption(range === '3m' ? 3 : 6)
                 return (
                   <button
-                    key={months}
+                    key={range}
                     type="button"
-                    onClick={() => setEvolutionRange(months)}
+                    onClick={() => setEvolutionRange(range)}
                     className={`h-8 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#09090b] dark:bg-[#cfff04] border-[#09090b] dark:border-[#cfff04] text-white dark:text-[#09090b]'
                         : 'bg-white dark:bg-[#18181b] border-black/[0.08] dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:border-black/25'
                     }`}
                   >
-                    {t.exportModal.monthsOption(months)}
+                    {label}
                   </button>
                 )
               })}

@@ -42,7 +42,7 @@ export interface StorageLike {
   removeItem(key: string): void
 }
 
-// [id, name, amountCents, categoryId, day, isFixed(0|1), isPaid(0|1), paidAtB36?, notes?, recGroupId?, createdAtB36?]
+// [id, name, amountCents, categoryId, day, isFixed(0|1), isPaid(0|1), paidAtB36?, notes?, recGroupId?, createdAtB36?, recEndMonth?]
 type CompactExpenseTuple = [
   string,
   string,
@@ -51,6 +51,7 @@ type CompactExpenseTuple = [
   number,
   0 | 1,
   0 | 1,
+  string?,
   string?,
   string?,
   string?,
@@ -119,6 +120,7 @@ function packExpense(exp: Expense): CompactExpenseTuple {
     exp.notes ?? '',
     exp.recurringGroupId ?? '',
     isoToBase36Seconds(exp.createdAt),
+    exp.type === 'fixed' ? (exp.recurringEndMonth ?? '') : '',
   ]
 
   // Trim trailing empty strings to minimize bytes stored on device
@@ -130,8 +132,20 @@ function packExpense(exp: Expense): CompactExpenseTuple {
 
 function unpackExpense(monthKey: MonthKey, raw: unknown): Expense | null {
   if (!Array.isArray(raw) || raw.length < 7) return null
-  const [id, name, cents, categoryId, day, isFixed, isPaid, paidAtB36, notes, recGroupId, createdAtB36] =
-    raw as CompactExpenseTuple
+  const [
+    id,
+    name,
+    cents,
+    categoryId,
+    day,
+    isFixed,
+    isPaid,
+    paidAtB36,
+    notes,
+    recGroupId,
+    createdAtB36,
+    recEndMonth,
+  ] = raw as CompactExpenseTuple
 
   if (
     typeof id !== 'string' ||
@@ -159,6 +173,10 @@ function unpackExpense(monthKey: MonthKey, raw: unknown): Expense | null {
     notes: typeof notes === 'string' && notes.length > 0 ? notes : undefined,
     recurringGroupId:
       typeof recGroupId === 'string' && recGroupId.length > 0 ? recGroupId : undefined,
+    recurringEndMonth:
+      isFixed === 1 && typeof recEndMonth === 'string' && recEndMonth.length > 0
+        ? recEndMonth
+        : undefined,
     createdAt: base36SecondsToIso(createdAtB36) ?? new Date().toISOString(),
   }
 

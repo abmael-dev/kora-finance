@@ -66,6 +66,7 @@ export interface Translations {
     type: string
     typeFixed: string
     typeVariable: string
+    untilMonth: (monthShort: string) => string
     paidOn: string
   }
   expenseForm: {
@@ -92,6 +93,12 @@ export interface Translations {
     variable: string
     fixedMonthly: string
     fixedHint: string
+    fixedPeriodLabel: string
+    periodIndefinite: string
+    periodFixedTerm: string
+    fixedEndDateLabel: string
+    fixedPeriodUntilHint: (endMonthLabel: string) => string
+    errEndDateInvalid: string
     categoryLabel: string
     notesLabel: string
     optional: string
@@ -121,20 +128,26 @@ export interface Translations {
     openExport: string
     exportBtn: string
     monthlyAvg: string
+    dailyAvg: string
     lastMonths: (months: number) => string
+    lastDays: (days: number) => string
     selectedMonth: string
+    selectedDay: string
     selectedMonthMeta: (monthName: string, progress: number) => string
     monthlyEvolution: string
     planned: string
     paid: string
     monthsLabel: (months: number) => string
+    daysLabel: (days: number) => string
     prevPeriod: string
     nextPeriod: string
     backToCurrentPeriod: string
     swipeHint: string
     whereMoneyWent: (monthName: string) => string
     comparisonByMonth: string
+    comparisonByDay: string
     currentBadge: string
+    todayBadge: string
     paidSummary: (paidCount: number, totalCount: number, progress: number) => string
   }
   exportModal: {
@@ -143,9 +156,10 @@ export interface Translations {
     close: string
     statementTitle: (monthLabel: string) => string
     statementDesc: string
-    evolutionTitle: (months: number) => string
+    evolutionTitle: (rangeLabel: string) => string
     evolutionDesc: string
     monthsOption: (months: number) => string
+    daysOption: (days: number) => string
     reportTitle: (monthLabel: string) => string
     reportReady: string
     monthEnded: string
@@ -201,6 +215,7 @@ export interface Translations {
     expenseAdded: string
     savedInMonth: (monthLabel: string) => string
     repeatsNextMonths: string
+    repeatsUntil: (monthLabel: string) => string
     expenseUpdated: string
     movedToMonth: (monthLabel: string) => string
     markedPaid: string
@@ -245,6 +260,7 @@ export interface Translations {
     xlsxHeaders: [string, string, string, string, string]
     xlsxTotal: string
     xlsxMonthsLabel: (months: number) => string
+    xlsxDaysLabel: (days: number) => string
   }
 }
 
@@ -315,6 +331,7 @@ const pt: Translations = {
     type: 'Tipo',
     typeFixed: 'Fixo mensal',
     typeVariable: 'Variável',
+    untilMonth: (m) => `até ${m}`,
     paidOn: 'Pago em',
   },
   expenseForm: {
@@ -341,6 +358,12 @@ const pt: Translations = {
     variable: 'Variável',
     fixedMonthly: 'Fixo mensal',
     fixedHint: 'Gastos fixos aparecem automaticamente como pendentes nos meses seguintes.',
+    fixedPeriodLabel: 'Período do gasto fixo',
+    periodIndefinite: 'Sem fim',
+    periodFixedTerm: 'Por período',
+    fixedEndDateLabel: 'Repetir até a data',
+    fixedPeriodUntilHint: (endLabel) => `Repete automaticamente até ${endLabel}.`,
+    errEndDateInvalid: 'A data final deve ser igual ou posterior ao vencimento.',
     categoryLabel: 'Categoria',
     notesLabel: 'Observação',
     optional: '(opcional)',
@@ -370,20 +393,26 @@ const pt: Translations = {
     openExport: 'Abrir tela de exportação',
     exportBtn: 'Exportar',
     monthlyAvg: 'Média mensal',
+    dailyAvg: 'Média diária',
     lastMonths: (m) => `Últimos ${m} meses`,
+    lastDays: (d) => `Últimos ${d} dias`,
     selectedMonth: 'Mês selecionado',
+    selectedDay: 'Dia selecionado',
     selectedMonthMeta: (m, pct) => `${m} · ${pct}% pago`,
     monthlyEvolution: 'Evolução mensal',
     planned: 'Previsto',
     paid: 'Pago',
     monthsLabel: (m) => `${m} meses`,
-    prevPeriod: 'Mês anterior na evolução',
-    nextPeriod: 'Próximo mês na evolução',
+    daysLabel: (d) => `${d} dias`,
+    prevPeriod: 'Período anterior na evolução',
+    nextPeriod: 'Próximo período na evolução',
     backToCurrentPeriod: 'Hoje',
-    swipeHint: 'Arraste o gráfico para os lados para ver outros meses',
+    swipeHint: 'Arraste o gráfico para os lados para navegar',
     whereMoneyWent: (m) => `Onde foi seu dinheiro em ${m}`,
     comparisonByMonth: 'Comparativo por mês',
+    comparisonByDay: 'Comparativo por dia',
     currentBadge: 'Atual',
+    todayBadge: 'Hoje',
     paidSummary: (paid, total, pct) => `${paid} de ${total} pagos (${pct}%)`,
   },
   exportModal: {
@@ -392,9 +421,10 @@ const pt: Translations = {
     close: 'Fechar tela de exportação',
     statementTitle: (m) => `Extrato (${m})`,
     statementDesc: 'CSV limpo · vencimento, título, categoria, status e valor',
-    evolutionTitle: (m) => `Evolução mensal (${m} meses)`,
+    evolutionTitle: (label) => `Evolução (${label})`,
     evolutionDesc: 'Excel com tabela formatada e gráfico nativo',
     monthsOption: (m) => `${m} meses`,
+    daysOption: (d) => `${d} dias`,
     reportTitle: (m) => `Relatório (${m})`,
     reportReady: 'Pronto para baixar em PDF',
     monthEnded: 'Mês encerrado',
@@ -470,6 +500,7 @@ const pt: Translations = {
     expenseAdded: 'Gasto adicionado',
     savedInMonth: (m) => ` · salvo em ${m}`,
     repeatsNextMonths: ' · repete nos próximos meses',
+    repeatsUntil: (m) => ` · repete até ${m}`,
     expenseUpdated: 'Gasto atualizado',
     movedToMonth: (m) => ` · movido para ${m}`,
     markedPaid: 'Gasto marcado como pago!',
@@ -516,6 +547,7 @@ const pt: Translations = {
     xlsxHeaders: ['Mês', 'Previsto', 'Pago', 'Pendente', 'Progresso'],
     xlsxTotal: 'Total',
     xlsxMonthsLabel: (m) => `${m} meses`,
+    xlsxDaysLabel: (d) => `${d} dias`,
   },
 }
 
@@ -586,6 +618,7 @@ const en: Translations = {
     type: 'Type',
     typeFixed: 'Monthly fixed',
     typeVariable: 'Variable',
+    untilMonth: (m) => `until ${m}`,
     paidOn: 'Paid on',
   },
   expenseForm: {
@@ -612,6 +645,12 @@ const en: Translations = {
     variable: 'Variable',
     fixedMonthly: 'Monthly fixed',
     fixedHint: 'Fixed expenses automatically appear as pending in following months.',
+    fixedPeriodLabel: 'Fixed expense period',
+    periodIndefinite: 'Indefinite',
+    periodFixedTerm: 'Fixed term',
+    fixedEndDateLabel: 'Repeat until date',
+    fixedPeriodUntilHint: (endLabel) => `Repeats automatically until ${endLabel}.`,
+    errEndDateInvalid: 'End date must be on or after the due date.',
     categoryLabel: 'Category',
     notesLabel: 'Notes',
     optional: '(optional)',
@@ -641,20 +680,26 @@ const en: Translations = {
     openExport: 'Open export dialog',
     exportBtn: 'Export',
     monthlyAvg: 'Monthly average',
+    dailyAvg: 'Daily average',
     lastMonths: (m) => `Last ${m} months`,
+    lastDays: (d) => `Last ${d} days`,
     selectedMonth: 'Selected month',
+    selectedDay: 'Selected day',
     selectedMonthMeta: (m, pct) => `${m} · ${pct}% paid`,
     monthlyEvolution: 'Monthly evolution',
     planned: 'Planned',
     paid: 'Paid',
     monthsLabel: (m) => `${m} months`,
-    prevPeriod: 'Previous month in evolution',
-    nextPeriod: 'Next month in evolution',
+    daysLabel: (d) => `${d} days`,
+    prevPeriod: 'Previous period in evolution',
+    nextPeriod: 'Next period in evolution',
     backToCurrentPeriod: 'Today',
-    swipeHint: 'Swipe the chart left or right to browse months',
+    swipeHint: 'Swipe the chart left or right to browse',
     whereMoneyWent: (m) => `Where your money went in ${m}`,
     comparisonByMonth: 'Month-by-month comparison',
+    comparisonByDay: 'Day-by-day comparison',
     currentBadge: 'Current',
+    todayBadge: 'Today',
     paidSummary: (paid, total, pct) => `${paid} of ${total} paid (${pct}%)`,
   },
   exportModal: {
@@ -663,9 +708,10 @@ const en: Translations = {
     close: 'Close export dialog',
     statementTitle: (m) => `Statement (${m})`,
     statementDesc: 'Clean CSV · due date, title, category, status, and amount',
-    evolutionTitle: (m) => `Monthly evolution (${m} months)`,
+    evolutionTitle: (label) => `Evolution (${label})`,
     evolutionDesc: 'Excel with formatted table and native chart',
     monthsOption: (m) => `${m} months`,
+    daysOption: (d) => `${d} days`,
     reportTitle: (m) => `Report (${m})`,
     reportReady: 'Ready to download as PDF',
     monthEnded: 'Month ended',
@@ -741,6 +787,7 @@ const en: Translations = {
     expenseAdded: 'Expense added',
     savedInMonth: (m) => ` · saved in ${m}`,
     repeatsNextMonths: ' · repeats in following months',
+    repeatsUntil: (m) => ` · repeats until ${m}`,
     expenseUpdated: 'Expense updated',
     movedToMonth: (m) => ` · moved to ${m}`,
     markedPaid: 'Expense marked as paid!',
@@ -787,6 +834,7 @@ const en: Translations = {
     xlsxHeaders: ['Month', 'Planned', 'Paid', 'Pending', 'Progress'],
     xlsxTotal: 'Total',
     xlsxMonthsLabel: (m) => `${m} months`,
+    xlsxDaysLabel: (d) => `${d} days`,
   },
 }
 
@@ -857,6 +905,7 @@ const es: Translations = {
     type: 'Tipo',
     typeFixed: 'Fijo mensual',
     typeVariable: 'Variable',
+    untilMonth: (m) => `hasta ${m}`,
     paidOn: 'Pagado el',
   },
   expenseForm: {
@@ -883,6 +932,12 @@ const es: Translations = {
     variable: 'Variable',
     fixedMonthly: 'Fijo mensual',
     fixedHint: 'Los gastos fijos aparecen automáticamente como pendientes en los meses siguientes.',
+    fixedPeriodLabel: 'Período del gasto fijo',
+    periodIndefinite: 'Sin fin',
+    periodFixedTerm: 'Con plazo',
+    fixedEndDateLabel: 'Repetir hasta la fecha',
+    fixedPeriodUntilHint: (endLabel) => `Se repite automáticamente hasta ${endLabel}.`,
+    errEndDateInvalid: 'La fecha final debe ser igual o posterior al vencimiento.',
     categoryLabel: 'Categoría',
     notesLabel: 'Observación',
     optional: '(opcional)',
@@ -912,20 +967,26 @@ const es: Translations = {
     openExport: 'Abrir pantalla de exportación',
     exportBtn: 'Exportar',
     monthlyAvg: 'Promedio mensual',
+    dailyAvg: 'Promedio diario',
     lastMonths: (m) => `Últimos ${m} meses`,
+    lastDays: (d) => `Últimos ${d} días`,
     selectedMonth: 'Mes seleccionado',
+    selectedDay: 'Día seleccionado',
     selectedMonthMeta: (m, pct) => `${m} · ${pct}% pagado`,
     monthlyEvolution: 'Evolución mensual',
     planned: 'Previsto',
     paid: 'Pagado',
     monthsLabel: (m) => `${m} meses`,
-    prevPeriod: 'Mes anterior en la evolución',
-    nextPeriod: 'Mes siguiente en la evolución',
+    daysLabel: (d) => `${d} días`,
+    prevPeriod: 'Período anterior en la evolución',
+    nextPeriod: 'Período siguiente en la evolución',
     backToCurrentPeriod: 'Hoy',
-    swipeHint: 'Desliza el gráfico hacia los lados para ver otros meses',
+    swipeHint: 'Desliza el gráfico hacia los lados para navegar',
     whereMoneyWent: (m) => `Adónde fue tu dinero en ${m}`,
     comparisonByMonth: 'Comparativo por mes',
+    comparisonByDay: 'Comparativo por día',
     currentBadge: 'Actual',
+    todayBadge: 'Hoy',
     paidSummary: (paid, total, pct) => `${paid} de ${total} pagados (${pct}%)`,
   },
   exportModal: {
@@ -934,9 +995,10 @@ const es: Translations = {
     close: 'Cerrar pantalla de exportación',
     statementTitle: (m) => `Extracto (${m})`,
     statementDesc: 'CSV limpio · vencimiento, título, categoría, estado y monto',
-    evolutionTitle: (m) => `Evolución mensual (${m} meses)`,
+    evolutionTitle: (label) => `Evolución (${label})`,
     evolutionDesc: 'Excel con tabla formateada y gráfico nativo',
     monthsOption: (m) => `${m} meses`,
+    daysOption: (d) => `${d} días`,
     reportTitle: (m) => `Informe (${m})`,
     reportReady: 'Listo para descargar en PDF',
     monthEnded: 'Mes cerrado',
@@ -1012,6 +1074,7 @@ const es: Translations = {
     expenseAdded: 'Gasto agregado',
     savedInMonth: (m) => ` · guardado en ${m}`,
     repeatsNextMonths: ' · se repite en los próximos meses',
+    repeatsUntil: (m) => ` · se repite hasta ${m}`,
     expenseUpdated: 'Gasto actualizado',
     movedToMonth: (m) => ` · movido a ${m}`,
     markedPaid: '¡Gasto marcado como pagado!',
@@ -1058,6 +1121,7 @@ const es: Translations = {
     xlsxHeaders: ['Mes', 'Previsto', 'Pagado', 'Pendiente', 'Progreso'],
     xlsxTotal: 'Total',
     xlsxMonthsLabel: (m) => `${m} meses`,
+    xlsxDaysLabel: (d) => `${d} días`,
   },
 }
 

@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   getFinanceApi,
-  type EvolutionRangeMonths,
+  type EvolutionRange,
   type PdfExportStatus,
   type StorageStats,
 } from '../backend/financeApi'
@@ -25,6 +25,7 @@ export interface ExpenseInput {
   dueDate: string
   type: ExpenseType
   notes?: string
+  recurringEndMonth?: MonthKey
 }
 
 interface FinanceContextValue {
@@ -54,7 +55,7 @@ interface FinanceContextValue {
   getPdfExportStatus: (monthKey: MonthKey) => PdfExportStatus
   exportClosedMonthPdf: (monthKey: MonthKey) => void
   exportStatement: (monthKey?: MonthKey) => void
-  exportMonthlyEvolution: (rangeMonths?: EvolutionRangeMonths) => void
+  exportMonthlyEvolution: (range?: EvolutionRange) => void
   exportBackup: () => void
   showToast: (toast: Omit<ToastMessage, 'id'>) => void
   dismissToast: (id: string) => void
@@ -188,7 +189,11 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           expense.monthKey !== currentMonth
             ? t.toasts.savedInMonth(getMonthLabel(expense.monthKey, true, settings.language))
             : expense.type === 'fixed'
-              ? t.toasts.repeatsNextMonths
+              ? expense.recurringEndMonth
+                ? t.toasts.repeatsUntil(
+                    getMonthLabel(expense.recurringEndMonth, true, settings.language)
+                  )
+                : t.toasts.repeatsNextMonths
               : ''
         showToast({
           title: t.toasts.expenseAdded,
@@ -457,9 +462,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   )
 
   const exportMonthlyEvolution = useCallback(
-    (rangeMonths: EvolutionRangeMonths = 6) => {
+    (range: EvolutionRange = '6m') => {
       try {
-        const { filename, bytes } = api.exportMonthlyEvolutionXlsx(rangeMonths)
+        const { filename, bytes } = api.exportMonthlyEvolutionXlsx(range)
         const buffer = new Uint8Array(bytes).buffer
         triggerFileDownload(
           buffer,
