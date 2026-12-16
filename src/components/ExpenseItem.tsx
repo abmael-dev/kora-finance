@@ -1,4 +1,5 @@
 import {
+  Ban,
   Calendar,
   Check,
   Copy,
@@ -27,6 +28,7 @@ interface ExpenseItemProps {
   onTogglePaid: (id: string) => void
   onEdit: (expense: Expense) => void
   onDuplicate: (id: string) => void
+  onCancelRecurrence?: (id: string) => void
   onDelete: (id: string) => void
 }
 
@@ -37,6 +39,7 @@ export function ExpenseItem({
   onTogglePaid,
   onEdit,
   onDuplicate,
+  onCancelRecurrence,
   onDelete,
 }: ExpenseItemProps) {
   const { settings, t } = useFinance()
@@ -78,6 +81,9 @@ export function ExpenseItem({
   }
 
   const catColor = category?.color ?? '#71717a'
+  const canCancelRecurrence =
+    expense.type === 'fixed' &&
+    (!expense.recurringEndMonth || expense.recurringEndMonth > expense.monthKey)
 
   return (
     <div
@@ -212,7 +218,7 @@ export function ExpenseItem({
 
             {menuOpen && (
               <div
-                className={`animate-fade-in absolute right-0 z-50 w-40 rounded-2xl bg-white dark:bg-[#27272a] border border-black/10 dark:border-white/10 shadow-[0_12px_28px_rgba(0,0,0,0.16)] p-1.5 ${openUpward ? 'bottom-9' : 'top-9'
+                className={`animate-fade-in absolute right-0 z-50 w-48 rounded-2xl bg-white dark:bg-[#27272a] border border-black/10 dark:border-white/10 shadow-[0_12px_28px_rgba(0,0,0,0.16)] p-1.5 ${openUpward ? 'bottom-9' : 'top-9'
                   }`}
               >
                 <button
@@ -237,6 +243,19 @@ export function ExpenseItem({
                   <Copy className="w-3.5 h-3.5" />
                   {t.expenseItem.duplicate}
                 </button>
+                {canCancelRecurrence && onCancelRecurrence && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onCancelRecurrence(expense.id)
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10 transition-colors cursor-pointer"
+                  >
+                    <Ban className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{t.expenseItem.cancelRecurrence}</span>
+                  </button>
+                )}
                 <div className="my-1 h-px bg-black/5 dark:bg-white/10" />
                 <button
                   type="button"

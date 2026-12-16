@@ -59,6 +59,7 @@ export interface Translations {
     actionsFor: (name: string) => string
     edit: string
     duplicate: string
+    cancelRecurrence: string
     delete: string
     notes: string
     dueDate: string
@@ -223,6 +224,8 @@ export interface Translations {
     undo: string
     expenseDeleted: string
     expenseDuplicated: string
+    recurrenceCancelled: string
+    recurrenceCancelledDesc: string
     categoryCreated: string
     categoryUpdated: string
     categoryDeleted: string
@@ -324,6 +327,7 @@ const pt: Translations = {
     actionsFor: (name) => `Ações para ${name}`,
     edit: 'Editar',
     duplicate: 'Duplicar',
+    cancelRecurrence: 'Cancelar recorrência',
     delete: 'Excluir',
     notes: 'Observação',
     dueDate: 'Vencimento',
@@ -508,6 +512,8 @@ const pt: Translations = {
     undo: 'Desfazer',
     expenseDeleted: 'Gasto excluído',
     expenseDuplicated: 'Gasto duplicado',
+    recurrenceCancelled: 'Recorrência cancelada',
+    recurrenceCancelledDesc: ' · não repetirá nos próximos meses',
     categoryCreated: 'Categoria criada',
     categoryUpdated: 'Categoria atualizada',
     categoryDeleted: 'Categoria removida',
@@ -611,6 +617,7 @@ const en: Translations = {
     actionsFor: (name) => `Actions for ${name}`,
     edit: 'Edit',
     duplicate: 'Duplicate',
+    cancelRecurrence: 'Cancel recurrence',
     delete: 'Delete',
     notes: 'Notes',
     dueDate: 'Due date',
@@ -795,6 +802,8 @@ const en: Translations = {
     undo: 'Undo',
     expenseDeleted: 'Expense deleted',
     expenseDuplicated: 'Expense duplicated',
+    recurrenceCancelled: 'Recurrence cancelled',
+    recurrenceCancelledDesc: ' · will not repeat in following months',
     categoryCreated: 'Category created',
     categoryUpdated: 'Category updated',
     categoryDeleted: 'Category deleted',
@@ -898,6 +907,7 @@ const es: Translations = {
     actionsFor: (name) => `Acciones para ${name}`,
     edit: 'Editar',
     duplicate: 'Duplicar',
+    cancelRecurrence: 'Cancelar recurrencia',
     delete: 'Eliminar',
     notes: 'Observación',
     dueDate: 'Vencimiento',
@@ -1082,6 +1092,8 @@ const es: Translations = {
     undo: 'Deshacer',
     expenseDeleted: 'Gasto eliminado',
     expenseDuplicated: 'Gasto duplicado',
+    recurrenceCancelled: 'Recurrencia cancelada',
+    recurrenceCancelledDesc: ' · no se repetirá en los próximos meses',
     categoryCreated: 'Categoría creada',
     categoryUpdated: 'Categoría actualizada',
     categoryDeleted: 'Categoría eliminada',

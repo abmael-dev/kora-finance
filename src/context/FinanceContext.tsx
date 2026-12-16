@@ -44,6 +44,7 @@ interface FinanceContextValue {
   updateExpense: (id: string, input: ExpenseInput) => boolean
   toggleExpensePaid: (id: string) => void
   deleteExpense: (id: string) => void
+  cancelFixedRecurrence: (id: string) => void
   duplicateExpense: (id: string) => void
   addCategory: (category: Omit<Category, 'id'>) => Category | null
   updateCategory: (id: string, updates: Omit<Category, 'id'>) => boolean
@@ -310,6 +311,22 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     [api, currentMonth, syncFromApi, showToast, handleApiError, t]
   )
 
+  const cancelFixedRecurrence = useCallback(
+    (id: string) => {
+      try {
+        const { updated, snapshot } = api.cancelFixedRecurrence(currentMonth, id)
+        syncFromApi(snapshot)
+        showToast({
+          title: t.toasts.recurrenceCancelled,
+          description: `${updated.name}${t.toasts.recurrenceCancelledDesc}`,
+        })
+      } catch (err) {
+        handleApiError(err)
+      }
+    },
+    [api, currentMonth, syncFromApi, showToast, handleApiError, t]
+  )
+
   const addCategory = useCallback(
     (category: Omit<Category, 'id'>): Category | null => {
       try {
@@ -511,6 +528,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       updateExpense,
       toggleExpensePaid,
       deleteExpense,
+      cancelFixedRecurrence,
       duplicateExpense,
       addCategory,
       updateCategory,
@@ -543,6 +561,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       updateExpense,
       toggleExpensePaid,
       deleteExpense,
+      cancelFixedRecurrence,
       duplicateExpense,
       addCategory,
       updateCategory,

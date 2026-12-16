@@ -198,6 +198,26 @@ export class FinanceBackendApi {
       nextMonths[targetMonthKey] = [...targetExisting, updatedExpense]
     }
 
+    // If fixed expense now has an end month (or became variable), remove unpaid future materialized copies
+    if (original.recurringGroupId) {
+      for (const mKey of Object.keys(nextMonths)) {
+        if (compareMonthKeys(mKey, targetMonthKey) <= 0) continue
+        const shouldRemove =
+          updatedExpense.type !== 'fixed' ||
+          (updatedExpense.recurringEndMonth !== undefined &&
+            compareMonthKeys(mKey, updatedExpense.recurringEndMonth) > 0)
+        if (!shouldRemove) continue
+        const filtered = (nextMonths[mKey] ?? []).filter(
+          (e) => !(e.recurringGroupId === original.recurringGroupId && !e.paid)
+        )
+        if (filtered.length > 0) {
+          nextMonths[mKey] = filtered
+        } else {
+          delete nextMonths[mKey]
+        }
+      }
+    }
+
     const snapshot = this.commit({
       ...this.state,
       monthsData: nextMonths,
@@ -298,6 +318,56 @@ export class FinanceBackendApi {
     })
 
     return { deleted: target, snapshot }
+  }
+
+  cancelFixedRecurrence(
+    monthKeyRaw: unknown,
+    idRaw: unknown
+  ): { updated: Expense; snapshot: LocalDbSnapshot } {
+    this.checkRateLimit()
+    const monthKey = assertValidMonthKey(monthKeyRaw)
+    const id = assertValidSafeId(idRaw, 'Gasto')
+
+    const existing = this.state.monthsData[monthKey] ?? []
+    const target = existing.find((e) => e.id === id)
+    if (!target) {
+      throw new ValidationError('Gasto não encontrado.')
+    }
+    if (target.type !== 'fixed') {
+      throw new ValidationError('Apenas gastos fixos possuem recorrência.')
+    }
+
+    const updated: Expense = {
+      ...target,
+      recurringEndMonth: monthKey,
+    }
+
+    const nextMonths: Record<MonthKey, Expense[]> = {
+      ...this.state.monthsData,
+      [monthKey]: existing.map((e) => (e.id === id ? updated : e)),
+    }
+
+    // Remove unpaid future materialized copies of this recurring group
+    if (target.recurringGroupId) {
+      for (const mKey of Object.keys(nextMonths)) {
+        if (compareMonthKeys(mKey, monthKey) <= 0) continue
+        const filtered = (nextMonths[mKey] ?? []).filter(
+          (e) => !(e.recurringGroupId === target.recurringGroupId && !e.paid)
+        )
+        if (filtered.length > 0) {
+          nextMonths[mKey] = filtered
+        } else {
+          delete nextMonths[mKey]
+        }
+      }
+    }
+
+    const snapshot = this.commit({
+      ...this.state,
+      monthsData: nextMonths,
+    })
+
+    return { updated, snapshot }
   }
 
   restoreExpense(monthKeyRaw: unknown, expense: Expense): LocalDbSnapshot {

@@ -14,8 +14,10 @@ import { ExpenseItem } from '../components/ExpenseItem'
 import { useFinance } from '../context/FinanceContext'
 import type { Expense, ExpenseStatusFilter } from '../types/finance'
 import {
+  compareMonthKeys,
   formatCurrency,
   formatDueDate,
+  getCurrentMonthKey,
   getMonthLabel,
   isExpenseOverdue,
 } from '../utils/formatters'
@@ -41,6 +43,7 @@ export function MonthScreen({
     goToNextMonth,
     toggleExpensePaid,
     duplicateExpense,
+    cancelFixedRecurrence,
     deleteExpense,
   } = useFinance()
 
@@ -124,6 +127,8 @@ export function MonthScreen({
   const monthNameOnly = getMonthLabel(currentMonth, false, settings.language)
   const monthFullLabel = getMonthLabel(currentMonth, true, settings.language)
   const allDone = summary.totalCount > 0 && summary.paidCount === summary.totalCount
+  const isMonthEnded = compareMonthKeys(currentMonth, getCurrentMonthKey()) < 0
+  const showClosedBanner = allDone && isMonthEnded
 
   return (
     <div className="space-y-5">
@@ -253,8 +258,8 @@ export function MonthScreen({
         </div>
       </section>
 
-      {/* All Done Celebration Banner (Video-inspired) */}
-      {allDone && (
+      {/* All Done Celebration Banner (only shown after the month has ended) */}
+      {showClosedBanner && (
         <div className="animate-fade-in rounded-3xl bg-[#cfff04]/18 dark:bg-[#cfff04]/10 border border-[#7c9902]/25 dark:border-[#cfff04]/25 p-4 flex items-center gap-3.5">
           <div className="w-11 h-11 rounded-2xl bg-[#cfff04] text-[#09090b] flex items-center justify-center shrink-0">
             <PartyPopper className="w-5 h-5" />
@@ -371,6 +376,7 @@ export function MonthScreen({
                     onTogglePaid={toggleExpensePaid}
                     onEdit={onEditExpense}
                     onDuplicate={duplicateExpense}
+                    onCancelRecurrence={cancelFixedRecurrence}
                     onDelete={deleteExpense}
                   />
                 ))}
