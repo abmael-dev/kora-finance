@@ -198,20 +198,61 @@ export class FinanceBackendApi {
       nextMonths[targetMonthKey] = [...targetExisting, updatedExpense]
     }
 
-    // If fixed expense now has an end month (or became variable), remove unpaid future materialized copies
+    // Keep future materialized copies of this recurring group consistent
     if (original.recurringGroupId) {
       for (const mKey of Object.keys(nextMonths)) {
         if (compareMonthKeys(mKey, targetMonthKey) <= 0) continue
-        const shouldRemove =
+        const futureList = nextMonths[mKey] ?? []
+        const beyondEnd =
           updatedExpense.type !== 'fixed' ||
           (updatedExpense.recurringEndMonth !== undefined &&
             compareMonthKeys(mKey, updatedExpense.recurringEndMonth) > 0)
-        if (!shouldRemove) continue
-        const filtered = (nextMonths[mKey] ?? []).filter(
-          (e) => !(e.recurringGroupId === original.recurringGroupId && !e.paid)
-        )
-        if (filtered.length > 0) {
-          nextMonths[mKey] = filtered
+
+        const nextFutureList: Expense[] = []
+        for (const item of futureList) {
+          if (item.recurringGroupId !== original.recurringGroupId) {
+            nextFutureList.push(item)
+            continue
+          }
+          if (beyondEnd) {
+            if (!item.paid) {
+              // Drop unpaid future copy outside the new period (or converted to variable)
+              continue
+            }
+            // Keep paid history intact, but cap its end month so it never resurrects recurrence
+            nextFutureList.push({
+              ...item,
+              recurringEndMonth:
+                updatedExpense.type === 'fixed'
+                  ? updatedExpense.recurringEndMonth
+                  : targetMonthKey,
+            })
+          } else {
+            // Still active in this future month: sync recurringEndMonth on all copies,
+            // and sync editable fields on unpaid copies
+            if (item.paid) {
+              nextFutureList.push({
+                ...item,
+                recurringEndMonth: updatedExpense.recurringEndMonth,
+              })
+            } else {
+              const { year: fy, month: fm } = parseMonthKey(mKey)
+              const dayPart = Number(updatedExpense.dueDate.split('-')[2]) || 1
+              nextFutureList.push({
+                ...item,
+                name: updatedExpense.name,
+                amount: updatedExpense.amount,
+                categoryId: updatedExpense.categoryId,
+                dueDate: clampDayToMonth(fy, fm, dayPart),
+                notes: updatedExpense.notes,
+                recurringEndMonth: updatedExpense.recurringEndMonth,
+              })
+            }
+          }
+        }
+
+        if (nextFutureList.length > 0) {
+          nextMonths[mKey] = nextFutureList
         } else {
           delete nextMonths[mKey]
         }
@@ -347,15 +388,20 @@ export class FinanceBackendApi {
       [monthKey]: existing.map((e) => (e.id === id ? updated : e)),
     }
 
-    // Remove unpaid future materialized copies of this recurring group
+    // Remove unpaid future copies and cap any paid future copies so recurrence never resurrects
     if (target.recurringGroupId) {
       for (const mKey of Object.keys(nextMonths)) {
         if (compareMonthKeys(mKey, monthKey) <= 0) continue
-        const filtered = (nextMonths[mKey] ?? []).filter(
-          (e) => !(e.recurringGroupId === target.recurringGroupId && !e.paid)
-        )
-        if (filtered.length > 0) {
-          nextMonths[mKey] = filtered
+        const nextFutureList: Expense[] = []
+        for (const item of nextMonths[mKey] ?? []) {
+          if (item.recurringGroupId !== target.recurringGroupId) {
+            nextFutureList.push(item)
+          } else if (item.paid) {
+            nextFutureList.push({ ...item, recurringEndMonth: monthKey })
+          }
+        }
+        if (nextFutureList.length > 0) {
+          nextMonths[mKey] = nextFutureList
         } else {
           delete nextMonths[mKey]
         }
@@ -627,7 +673,8 @@ export class FinanceBackendApi {
     return parseVoiceTranscriptToExpense(
       rawTranscript,
       referenceMonthRaw,
-      this.state.categories
+      this.state.categories,
+      this.state.settings.language
     )
   }
 
@@ -648,9 +695,9 @@ export class FinanceBackendApi {
   getPdfSelectableMonths(currentMonthOverride?: MonthKey): MonthKey[] {
     const activeCurrentMonth = currentMonthOverride ?? getCurrentMonthKey()
     return [
+      shiftMonthKey(activeCurrentMonth, -3),
       shiftMonthKey(activeCurrentMonth, -2),
       shiftMonthKey(activeCurrentMonth, -1),
-      activeCurrentMonth,
     ]
   }
 

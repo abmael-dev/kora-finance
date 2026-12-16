@@ -66,9 +66,11 @@ const FinanceContext = createContext<FinanceContextValue | null>(null)
 
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const api = useMemo(() => getFinanceApi(), [])
-  const initial = useMemo(() => api.getSnapshot(), [api])
-
   const [currentMonth, setCurrentMonthState] = useState<MonthKey>(() => getCurrentMonthKey())
+  const initial = useMemo(() => {
+    const materialized = api.materializeFixedForMonth(getCurrentMonthKey())
+    return materialized ?? api.getSnapshot()
+  }, [api])
   const [monthsData, setMonthsData] = useState<Record<MonthKey, Expense[]>>(initial.monthsData)
   const [categories, setCategories] = useState<Category[]>(initial.categories)
   const [settings, setSettings] = useState<AppSettings>(initial.settings)

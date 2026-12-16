@@ -80,7 +80,7 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
       .filter((k) => (monthsData[k]?.length ?? 0) > 0)
       .sort(compareMonthKeys)
 
-    return keys.map((monthKey, idx) => {
+    return keys.map((monthKey) => {
       const list = monthsData[monthKey] ?? []
       let planned = 0
       let paid = 0
@@ -94,10 +94,8 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
         }
       }
 
-      const prevPlanned =
-        idx > 0
-          ? (monthsData[keys[idx - 1]] ?? []).reduce((sum, e) => sum + e.amount, 0)
-          : 0
+      const prevMonthKey = shiftMonthKey(monthKey, -1)
+      const prevPlanned = (monthsData[prevMonthKey] ?? []).reduce((sum, e) => sum + e.amount, 0)
 
       const variationPct =
         prevPlanned > 0 ? Math.round(((planned - prevPlanned) / prevPlanned) * 100) : null
@@ -137,9 +135,9 @@ export function HistoryScreen({ onJumpToMonth }: HistoryScreenProps) {
     }
     const result = new Map<string, PeriodBucketStat>()
     const sortedDays = Array.from(byDay.keys()).sort()
-    sortedDays.forEach((dayISO, idx) => {
+    sortedDays.forEach((dayISO) => {
       const d = byDay.get(dayISO)!
-      const prevDay = idx > 0 ? byDay.get(sortedDays[idx - 1]) : null
+      const prevDay = byDay.get(shiftISODate(dayISO, -1))
       const variationPct =
         prevDay && prevDay.planned > 0
           ? Math.round(((d.planned - prevDay.planned) / prevDay.planned) * 100)

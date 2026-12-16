@@ -6,7 +6,7 @@ const CURRENCY_CONFIG: Record<
 > = {
   BRL: { locale: 'pt-BR', currency: 'BRL', symbol: 'R$', thousands: '.', decimal: ',' },
   USD: { locale: 'en-US', currency: 'USD', symbol: '$', thousands: ',', decimal: '.' },
-  EUR: { locale: 'pt-PT', currency: 'EUR', symbol: '€', thousands: '.', decimal: ',' },
+  EUR: { locale: 'de-DE', currency: 'EUR', symbol: '€', thousands: '.', decimal: ',' },
 }
 
 export function getCurrencySymbol(currency: CurrencyCode = 'BRL'): string {

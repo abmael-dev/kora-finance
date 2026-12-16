@@ -525,7 +525,7 @@ const pt: Translations = {
     backupExported: 'Backup exportado',
   },
   exports: {
-    pdfOnlyLastMonths: 'O PDF está disponível apenas para o mês atual e os 2 meses anteriores.',
+    pdfOnlyLastMonths: 'O PDF está disponível para os últimos 3 meses encerrados.',
     pdfNoExpenses: 'Nenhum gasto registrado neste mês.',
     pdfMonthNotEnded: 'Disponível assim que este mês encerrar.',
     pdfUnavailable: 'PDF disponível apenas após o fim do mês.',
@@ -815,7 +815,7 @@ const en: Translations = {
     backupExported: 'Backup exported',
   },
   exports: {
-    pdfOnlyLastMonths: 'PDF is only available for the current month and the 2 previous months.',
+    pdfOnlyLastMonths: 'PDF is available for the last 3 closed months.',
     pdfNoExpenses: 'No expenses recorded for this month.',
     pdfMonthNotEnded: 'Available as soon as this month ends.',
     pdfUnavailable: 'PDF is available only after the month ends.',
@@ -1105,7 +1105,7 @@ const es: Translations = {
     backupExported: 'Copia de seguridad exportada',
   },
   exports: {
-    pdfOnlyLastMonths: 'El PDF solo está disponible para el mes actual y los 2 meses anteriores.',
+    pdfOnlyLastMonths: 'El PDF está disponible para los últimos 3 meses cerrados.',
     pdfNoExpenses: 'No hay gastos registrados en este mes.',
     pdfMonthNotEnded: 'Disponible en cuanto termine este mes.',
     pdfUnavailable: 'PDF disponible solo después de que termine el mes.',
