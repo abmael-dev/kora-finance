@@ -50,7 +50,7 @@ public class MainActivity extends BridgeActivity {
             ViewCompat.requestApplyInsets(contentView);
         }
 
-        applySystemBarTheme(false);
+        applySystemBarTheme(true);
 
         if (this.bridge != null && this.bridge.getWebView() != null) {
             WebView webView = this.bridge.getWebView();

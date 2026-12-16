@@ -8,7 +8,7 @@ import {
 } from '../utils/formatters'
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'light',
+  theme: 'dark',
   currency: 'BRL',
   language: 'pt',
 }

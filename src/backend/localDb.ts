@@ -243,7 +243,7 @@ export class CompactLocalDb {
       return fresh
     }
 
-    const theme = parsed.s?.[0] === 1 ? 'dark' : 'light'
+    const theme = parsed.s?.[0] === 0 ? 'light' : 'dark'
     const currency = ALLOWED_CURRENCIES.has(parsed.s?.[1]) ? parsed.s[1] : 'BRL'
     const rawLang = parsed.s?.[2]
     const language: LanguageCode =
@@ -357,7 +357,7 @@ export class CompactLocalDb {
         const parsed = safeJsonParse<Partial<AppSettings>>(rawSettings)
         if (parsed) {
           settings = {
-            theme: parsed.theme === 'dark' ? 'dark' : 'light',
+            theme: parsed.theme === 'light' ? 'light' : 'dark',
             currency:
               parsed.currency && ALLOWED_CURRENCIES.has(parsed.currency)
                 ? parsed.currency
