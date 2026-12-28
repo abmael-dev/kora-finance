@@ -1,46 +1,17 @@
-![Mockup principal do Kora](./assets/kora-mockup.png)
+![Kora — Controle financeiro](./assets/kora-mockup.png)
 
-**Kora** é um aplicativo mobile-first (Web e Android) de controle financeiro pessoal focado em simplicidade, velocidade e privacidade. Acompanhe suas contas mensais como uma lista de tarefas, organize gastos por data de vencimento e visualize sua evolução financeira mês a mês — tudo salvo **100% localmente no dispositivo**, sem depender de servidores externos.
+# Kora — Suas contas em dia, sem complicação
 
-## Baixar aplicativo (Android)
+Organize seus gastos do mês em segundos, acompanhe o que já foi pago e tenha clareza total para onde vai o seu dinheiro — direto no celular, sem anúncios e 100% privado.
 
-Faça o download do APK mais recente diretamente na aba de Releases:
+### [Baixar Kora para Android (.apk)](https://github.com/abmael-dev/kora/releases/latest/download/Kora.apk)
 
-- **[Baixar Kora.apk (v1.0.0)](https://github.com/abmael-dev/kora/releases/latest/download/Kora.apk)** · [Ver todas as releases](https://github.com/abmael-dev/kora/releases)
+> Compatível com Android 8.0 ou superior · Sem cadastro · Funciona offline
 
-> Compatível com Android 8.0+. Ao abrir o arquivo no celular, permita a instalação de apps de fontes desconhecidas se solicitado.
+## Por que usar o Kora
 
-## Principais funcionalidades
-
-- **Checklist mensal por vencimento**: gastos agrupados cronologicamente por dia (`10 Dez`, `15 Dez`), com barra de progresso baseada no valor pago sobre o total previsto e visualização rápida de detalhes ao tocar no card.
-- **Preenchimento por áudio**: botão de microfone que captura sua fala e preenche nome, valor, vencimento, tipo, categoria e observação com validação estrita no backend local.
-- **Gastos fixos e variáveis**: contas fixas são replicadas automaticamente para os meses seguintes como pendentes.
-- **Histórico e exportação**: gráfico interativo de evolução (`7 dias / 3 meses / 6 meses`) com navegação fluida (arrastando com o dedo no celular/tablet ou pelas setas no desktop), distribuição por categoria e exportação em **CSV** (extrato), **XLSX** (evolução com gráfico nativo) e **PDF** (relatório de mês encerrado).
-- **Personalização**: tema Claro e Escuro (*Obsidian & Volt*), idiomas **Português**, **English** e **Español**, suporte a **BRL (`R$`)**, **USD (`$`)** e **EUR (`€`)** com máscara automática e categorias customizáveis.
-- **Armazenamento local compacto e seguro**: banco local (`kora:v2`) otimizado em tuplas para ocupar o mínimo de espaço no celular, com validação Zero-Trust, sanitização anti-XSS, limites rígidos e headers HTTP de segurança.
-
-## Tecnologias
-
-- **React 19** + **TypeScript**
-- **Vite 6** + **Tailwind CSS 4**
-- **Capacitor** (empacotamento nativo Android `.apk`)
-- **Lucide Icons**
-
-## Como rodar localmente
-
-```bash
-npm install
-npm run dev
-```
-
-Para acessar pelo celular na mesma rede Wi-Fi:
-
-```bash
-npm run dev -- --host
-```
-
-Para gerar o APK Android localmente (requer JDK 21 e Android SDK):
-
-```bash
-npm run android:apk
-```
+- **Controle mensal em forma de checklist**: veja seus gastos organizados por data de vencimento e marque como pago com um toque.
+- **Cadastre falando**: use o microfone para adicionar contas por voz — o app preenche nome, valor, data e categoria automaticamente.
+- **Contas fixas no piloto automático**: cadastre uma vez e o Kora repete nos meses seguintes para você nunca esquecer um vencimento.
+- **Evolução clara e exportação pronta**: acompanhe seus gastos em `7 dias`, `3 meses` ou `6 meses` e exporte extrato em **CSV**, gráfico em **Excel (XLSX)** ou relatório fechado em **PDF**.
+- **Privacidade total**: seus dados ficam salvos apenas no seu aparelho, com suporte a **Português, Inglês e Espanhol** e moedas **R$, $ e €**.
