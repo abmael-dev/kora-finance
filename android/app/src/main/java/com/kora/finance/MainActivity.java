@@ -76,8 +76,15 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private String sanitizeVoiceLang(String lang) {
+        if ("en-US".equals(lang) || "es-ES".equals(lang) || "pt-BR".equals(lang)) {
+            return lang;
+        }
+        return "pt-BR";
+    }
+
     private void requestAndStartVoice(String lang) {
-        String safeLang = (lang != null && !lang.isEmpty()) ? lang : "pt-BR";
+        String safeLang = sanitizeVoiceLang(lang);
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED) {
             pendingVoiceLang = safeLang;
